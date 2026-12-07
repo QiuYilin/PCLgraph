@@ -1,0 +1,476 @@
+{
+  "name": "Outlier And Smoothing Filters",
+  "nodes": [
+    {
+      "id": 0,
+      "type": "pcl.io.reader",
+      "name": "Input",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "filter-input.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 360.0
+      }
+    },
+    {
+      "id": 1,
+      "type": "pcl.io.reader",
+      "name": "Intensity Input",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "filter-input-xyzi.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 2
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 480.0
+      }
+    },
+    {
+      "id": 2,
+      "type": "pcl.io.reader",
+      "name": "NaN Input",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "filter-input-nan.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 600.0
+      }
+    },
+    {
+      "id": 3,
+      "type": "pcl.filter.statistical_outlier_removal",
+      "name": "Statistical Outlier",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "mean_k",
+          "valueType": "int",
+          "value": 20
+        },
+        {
+          "name": "stddev_mul_thresh",
+          "valueType": "double",
+          "value": 1.0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 40.0
+      }
+    },
+    {
+      "id": 4,
+      "type": "pcl.filter.radius_outlier_removal",
+      "name": "Radius Outlier",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "search_radius",
+          "valueType": "double",
+          "value": 0.03
+        },
+        {
+          "name": "min_neighbors",
+          "valueType": "int",
+          "value": 5
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 140.0
+      }
+    },
+    {
+      "id": 5,
+      "type": "pcl.filter.median_filter",
+      "name": "Median",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "window_size",
+          "valueType": "int",
+          "value": 5
+        },
+        {
+          "name": "max_allowed_movement",
+          "valueType": "double",
+          "value": 0.0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 240.0
+      }
+    },
+    {
+      "id": 6,
+      "type": "pcl.filter.bilateral_filter",
+      "name": "Bilateral",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "sigma_s",
+          "valueType": "double",
+          "value": 15.0
+        },
+        {
+          "name": "sigma_r",
+          "valueType": "double",
+          "value": 0.05
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 340.0
+      }
+    },
+    {
+      "id": 7,
+      "type": "pcl.filter.fast_bilateral_filter",
+      "name": "Fast Bilateral",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "sigma_s",
+          "valueType": "double",
+          "value": 15.0
+        },
+        {
+          "name": "sigma_r",
+          "valueType": "double",
+          "value": 0.05
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 440.0
+      }
+    },
+    {
+      "id": 8,
+      "type": "pcl.filter.fast_bilateral_filter_omp",
+      "name": "Fast Bilateral OMP",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "sigma_s",
+          "valueType": "double",
+          "value": 15.0
+        },
+        {
+          "name": "sigma_r",
+          "valueType": "double",
+          "value": 0.05
+        },
+        {
+          "name": "threads",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 540.0
+      }
+    },
+    {
+      "id": 9,
+      "type": "pcl.features.normal_estimation",
+      "name": "Normals",
+      "properties": [
+        {
+          "name": "input_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "k_search",
+          "valueType": "int",
+          "value": 20
+        },
+        {
+          "name": "radius_search",
+          "valueType": "double",
+          "value": 0.0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 660.0
+      }
+    },
+    {
+      "id": 10,
+      "type": "pcl.tool.convert",
+      "name": "Normal Fields",
+      "properties": [
+        {
+          "name": "input_type",
+          "valueType": "int",
+          "value": 9
+        },
+        {
+          "name": "output_type",
+          "valueType": "int",
+          "value": 18
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 720.0,
+        "y": 660.0
+      }
+    },
+    {
+      "id": 11,
+      "type": "pcl.filter.shadow_points",
+      "name": "Shadow Points",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "threshold",
+          "valueType": "double",
+          "value": 0.0
+        },
+        {
+          "name": "keep_organized",
+          "valueType": "bool",
+          "value": false
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1020.0,
+        "y": 560.0
+      }
+    },
+    {
+      "id": 12,
+      "type": "pcl.filter.remove_nan",
+      "name": "Remove NaN",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 760.0
+      }
+    },
+    {
+      "id": 13,
+      "type": "pcl.io.reader",
+      "name": "Organized Input",
+      "remark": "Median and fast bilateral filters need an organized cloud.",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "filter-input-organized.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 840.0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": 0,
+      "out": 0,
+      "to": 3,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 4,
+      "in": 0
+    },
+    {
+      "from": 13,
+      "out": 0,
+      "to": 5,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 6,
+      "in": 0
+    },
+    {
+      "from": 13,
+      "out": 0,
+      "to": 7,
+      "in": 0
+    },
+    {
+      "from": 13,
+      "out": 0,
+      "to": 8,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 9,
+      "in": 0
+    },
+    {
+      "from": 9,
+      "out": 0,
+      "to": 10,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 11,
+      "in": 0
+    },
+    {
+      "from": 10,
+      "out": 0,
+      "to": 11,
+      "in": 1
+    },
+    {
+      "from": 2,
+      "out": 0,
+      "to": 12,
+      "in": 0
+    }
+  ]
+}

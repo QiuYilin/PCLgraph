@@ -41,6 +41,29 @@ target_link_libraries(pclgraph-ui-example PRIVATE
   imgui-vtk::imgui_vtk)
 imgui_vtk_autoinit(pclgraph-ui-example)
 
+# taskgraph 的中文字体在 Ui assets 里；不复制到 exe 旁边时中文会缺字形。
+# 不用 taskgraph_ui_copy_assets：它在子目录里用 PROJECT_SOURCE_DIR，会指向本工程。
+set(_pclgraph_taskgraph_assets "")
+if(DEFINED taskgraph_SOURCE_DIR AND
+   EXISTS "${taskgraph_SOURCE_DIR}/ui/imgui/assets")
+  set(_pclgraph_taskgraph_assets "${taskgraph_SOURCE_DIR}/ui/imgui/assets")
+elseif(DEFINED taskgraph_DIR AND EXISTS "${taskgraph_DIR}/assets")
+  set(_pclgraph_taskgraph_assets "${taskgraph_DIR}/assets")
+endif()
+if(_pclgraph_taskgraph_assets)
+  add_custom_command(
+    TARGET pclgraph-ui-example
+    POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${_pclgraph_taskgraph_assets}"
+            "$<TARGET_FILE_DIR:pclgraph-ui-example>/assets"
+    COMMENT "Copy taskgraph Ui assets next to pclgraph-ui-example"
+    VERBATIM)
+else()
+  message(WARNING
+    "taskgraph Ui assets not found; Chinese UI text may miss glyphs")
+endif()
+
 if(_pclgraph_demo_pcd_download_target)
   add_dependencies(pclgraph-ui-example ${_pclgraph_demo_pcd_download_target})
 endif()
@@ -50,14 +73,22 @@ add_custom_command(
   TARGET pclgraph-ui-example
   POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory
-          "${CMAKE_CURRENT_SOURCE_DIR}/demo-project"
-          "$<TARGET_FILE_DIR:pclgraph-ui-example>/demo-project"
+          "${CMAKE_CURRENT_SOURCE_DIR}/projects/registration"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/registration"
   COMMAND ${CMAKE_COMMAND} -E rm -f
-          "$<TARGET_FILE_DIR:pclgraph-ui-example>/demo-project/points.pcd"
-          "$<TARGET_FILE_DIR:pclgraph-ui-example>/demo-project/out.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/registration/points.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/registration/out.pcd"
   COMMAND ${CMAKE_COMMAND}
           "-DSOURCE=${_pclgraph_demo_pcd}"
-          "-DDEST=$<TARGET_FILE_DIR:pclgraph-ui-example>/demo-project/chef.pcd"
+          "-DDEST=$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/registration/chef.pcd"
           -P "${CMAKE_CURRENT_SOURCE_DIR}/copy_demo_pcd.cmake"
-  COMMENT "Copy pclgraph-ui-example demo-project and sample PCD next to executable"
+  COMMENT "Copy pclgraph-ui-example registration project and sample PCD"
 )
+
+# PATH 跟工具链的安装树走：Debug 用 debug/bin，其余配置用 bin。
+add_test(NAME pclgraph_ui_registration_check
+  COMMAND ${CMAKE_COMMAND} -E env
+    "PATH=$<IF:$<CONFIG:Debug>,${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/bin,${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin>;${CMAKE_BINARY_DIR}/bin/$<CONFIG>;$ENV{PATH}"
+    $<TARGET_FILE:pclgraph-ui-example> --check)
+set_tests_properties(pclgraph_ui_registration_check PROPERTIES
+  SKIP_RETURN_CODE 77)

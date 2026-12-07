@@ -20,16 +20,16 @@ if(PCLGRAPH_TASKGRAPH_DIR)
   add_subdirectory(${PCLGRAPH_TASKGRAPH_DIR} ${CMAKE_BINARY_DIR}/_taskgraph)
 else()
   if(PCLGRAPH_TASKGRAPH_UI STREQUAL "none")
-    find_package(taskgraph CONFIG REQUIRED COMPONENTS Core)
+    find_package(taskgraph 0.5 CONFIG REQUIRED COMPONENTS Core)
   else()
-    find_package(taskgraph CONFIG REQUIRED COMPONENTS Core Ui)
+    find_package(taskgraph 0.5 CONFIG REQUIRED COMPONENTS Core Ui)
   endif()
 endif()
 
 enable_testing()
 
 find_package(PCL CONFIG REQUIRED COMPONENTS common filters io features search
-             kdtree registration keypoints)
+             kdtree registration keypoints segmentation surface)
 find_package(GTest CONFIG REQUIRED)
 
 # 依赖分层：Nodes -> Core -> 本地 taskgraph。
@@ -42,20 +42,17 @@ target_include_directories(pclgraph_core PUBLIC
 target_link_libraries(pclgraph_core PUBLIC taskgraph::Core pcl_common)
 
 add_library(pclgraph_nodes STATIC
+  src/nodes/pcl_algorithm_node.cpp
   src/nodes/pcl_node_base.cpp
-  src/nodes/point_cloud_bilateral_nodes.cpp
-  src/nodes/point_cloud_calc_model_reso_node.cpp
-  src/nodes/point_cloud_convert_node.cpp
-  src/nodes/point_cloud_feature_nodes.cpp
-  src/nodes/point_cloud_filter_nodes.cpp
-  src/nodes/point_cloud_filter_nodes_extra.cpp
-  src/nodes/point_cloud_fpfh_node.cpp
-  src/nodes/point_cloud_io_extra_nodes.cpp
-  src/nodes/point_cloud_io_nodes.cpp
-  src/nodes/point_cloud_keypoint_nodes.cpp
-  src/nodes/point_cloud_normals_filter_nodes.cpp
-  src/nodes/point_cloud_registration_nodes.cpp
-  src/nodes/point_cloud_transform_node.cpp
+  src/nodes/generated/generated_node_table.cpp
+  src/nodes/hooks/feature_hooks.cpp
+  src/nodes/hooks/filter_hooks.cpp
+  src/nodes/hooks/io_hooks.cpp
+  src/nodes/hooks/keypoint_hooks.cpp
+  src/nodes/hooks/registration_hooks.cpp
+  src/nodes/hooks/segmentation_hooks.cpp
+  src/nodes/hooks/surface_hooks.cpp
+  src/nodes/hooks/tool_hooks.cpp
   src/nodes/register_nodes.cpp)
 add_library(pclgraph::Nodes ALIAS pclgraph_nodes)
 target_link_libraries(pclgraph_nodes PUBLIC
@@ -66,7 +63,9 @@ target_link_libraries(pclgraph_nodes PUBLIC
   pcl_keypoints
   pcl_search
   pcl_kdtree
-  pcl_registration)
+  pcl_registration
+  pcl_segmentation
+  pcl_surface)
 
 # 最小消费者：走 Nodes -> Core -> taskgraph 的完整链路。
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
@@ -77,11 +76,54 @@ add_executable(pclgraph_tests
   tests/core_test.cpp
   tests/nodes_test.cpp)
 target_link_libraries(pclgraph_tests PRIVATE pclgraph::Nodes GTest::gtest_main)
+target_compile_definitions(pclgraph_tests PRIVATE
+  PCLGRAPH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 # PATH 跟工具链的安装树走：Debug 用 debug/bin，其余配置用 bin。
 add_test(NAME pclgraph_core_tests
   COMMAND ${CMAKE_COMMAND} -E env
     "PATH=$<IF:$<CONFIG:Debug>,${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/bin,${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin>;${CMAKE_BINARY_DIR}/bin/$<CONFIG>;$ENV{PATH}"
     $<TARGET_FILE:pclgraph_tests>)
+
+add_subdirectory(tests/filter_scene)
+
+# 节点清单生成：普通构建不会运行，只有显式构建 pclgraph_generate 时才调用 Python。
+set(PCLGRAPH_PCL_INCLUDE_DIR "" CACHE PATH
+    "PCL include dir used by tools/pcl_import/generate.py")
+set(PCLGRAPH_PCL_VERSION "" CACHE STRING
+    "PCL version used by tools/pcl_import/generate.py")
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  set(PCLGRAPH_GENERATE_COMMAND
+      ${Python3_EXECUTABLE}
+      ${PROJECT_SOURCE_DIR}/tools/pcl_import/generate.py
+      --manifest ${PROJECT_SOURCE_DIR}/tools/pcl_import/manifest/pcl_nodes.json
+      --translations ${PROJECT_SOURCE_DIR}/tools/pcl_import/translations/zh.json
+      --out ${PROJECT_SOURCE_DIR})
+  if(PCLGRAPH_PCL_INCLUDE_DIR)
+    list(APPEND PCLGRAPH_GENERATE_COMMAND
+         --include-dir ${PCLGRAPH_PCL_INCLUDE_DIR})
+  endif()
+  if(PCLGRAPH_PCL_VERSION)
+    list(APPEND PCLGRAPH_GENERATE_COMMAND
+         --pcl-version ${PCLGRAPH_PCL_VERSION})
+  endif()
+  add_custom_target(pclgraph_generate
+    COMMAND ${PCLGRAPH_GENERATE_COMMAND}
+    COMMENT "Generating PCLgraph node table and docs"
+    VERBATIM)
+  add_custom_target(pclgraph_generate_check
+    COMMAND ${PCLGRAPH_GENERATE_COMMAND} --check
+    COMMENT "Checking generated PCLgraph node table and docs"
+    VERBATIM)
+  if(PCLGRAPH_PCL_INCLUDE_DIR)
+    add_custom_target(pclgraph_discover_candidates
+      COMMAND ${Python3_EXECUTABLE}
+              ${PROJECT_SOURCE_DIR}/tools/pcl_import/discover.py
+              --include-dir ${PCLGRAPH_PCL_INCLUDE_DIR}
+      COMMENT "Auditing PCL node candidates"
+      VERBATIM)
+  endif()
+endif()
 
 option(PCLGRAPH_BUILD_EXAMPLES "Build PCLgraph examples" ON)
 if(PCLGRAPH_BUILD_EXAMPLES)
@@ -97,7 +139,7 @@ if(PCLGRAPH_BUILD_DOCS)
   endif()
   set(DOXYGEN_OUTPUT_DIR "${CMAKE_CURRENT_BINARY_DIR}/docs")
   set(DOXYGEN_INPUT
-      "\"${PROJECT_SOURCE_DIR}/include/pclgraph\" \"${PROJECT_SOURCE_DIR}/examples/custom-node\"")
+      "\"${PROJECT_SOURCE_DIR}/include/pclgraph\" \"${PROJECT_SOURCE_DIR}/examples/core/custom-node\"")
   configure_file("${PROJECT_SOURCE_DIR}/docs/Doxyfile.in"
                  "${CMAKE_CURRENT_BINARY_DIR}/Doxyfile" @ONLY)
   add_custom_target(doc

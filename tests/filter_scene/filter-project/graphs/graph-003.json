@@ -1,0 +1,297 @@
+{
+  "name": "Normal Based Filters",
+  "nodes": [
+    {
+      "id": 0,
+      "type": "pcl.io.reader",
+      "name": "Input",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "filter-input.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 360.0
+      }
+    },
+    {
+      "id": 1,
+      "type": "pcl.features.normal_estimation",
+      "name": "Normals",
+      "properties": [
+        {
+          "name": "input_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "k_search",
+          "valueType": "int",
+          "value": 20
+        },
+        {
+          "name": "radius_search",
+          "valueType": "double",
+          "value": 0.0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 360.0
+      }
+    },
+    {
+      "id": 2,
+      "type": "pcl.tool.convert",
+      "name": "Normal Fields",
+      "properties": [
+        {
+          "name": "input_type",
+          "valueType": "int",
+          "value": 9
+        },
+        {
+          "name": "output_type",
+          "valueType": "int",
+          "value": 18
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 720.0,
+        "y": 360.0
+      }
+    },
+    {
+      "id": 3,
+      "type": "pcl.filter.covariance_sampling",
+      "name": "Covariance Sampling",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "number_samples",
+          "valueType": "int",
+          "value": 500
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1020.0,
+        "y": 40.0
+      }
+    },
+    {
+      "id": 4,
+      "type": "pcl.filter.normal_space_sampling",
+      "name": "Normal Space Sampling",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "sample",
+          "valueType": "int",
+          "value": 500
+        },
+        {
+          "name": "seed",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "bins_x",
+          "valueType": "int",
+          "value": 10
+        },
+        {
+          "name": "bins_y",
+          "valueType": "int",
+          "value": 10
+        },
+        {
+          "name": "bins_z",
+          "valueType": "int",
+          "value": 10
+        },
+        {
+          "name": "keep_organized",
+          "valueType": "bool",
+          "value": false
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1020.0,
+        "y": 240.0
+      }
+    },
+    {
+      "id": 5,
+      "type": "pcl.filter.normal_refinement",
+      "name": "Normal Refinement",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "max_iterations",
+          "valueType": "int",
+          "value": 15
+        },
+        {
+          "name": "convergence_threshold",
+          "valueType": "double",
+          "value": 1e-05
+        },
+        {
+          "name": "k",
+          "valueType": "int",
+          "value": 10
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1020.0,
+        "y": 440.0
+      }
+    },
+    {
+      "id": 6,
+      "type": "pcl.filter.sampling_surface_normal",
+      "name": "Surface Normal Sampling",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "sample",
+          "valueType": "int",
+          "value": 500
+        },
+        {
+          "name": "seed",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "ratio",
+          "valueType": "double",
+          "value": 0.2
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1020.0,
+        "y": 640.0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": 0,
+      "out": 0,
+      "to": 1,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 2,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 3,
+      "in": 0
+    },
+    {
+      "from": 2,
+      "out": 0,
+      "to": 3,
+      "in": 1
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 4,
+      "in": 0
+    },
+    {
+      "from": 2,
+      "out": 0,
+      "to": 4,
+      "in": 1
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 5,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 6,
+      "in": 0
+    }
+  ]
+}

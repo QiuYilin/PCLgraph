@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <filesystem>
 #include <limits>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -13,10 +15,12 @@
 
 #include <Eigen/Geometry>
 #include <pcl/io/pcd_io.h>
-#include <pclgraph/algorithm_registry.hpp>
 #include <pclgraph/nodes/node_categories.hpp>
+#include <pclgraph/indices_data.hpp>
+#include <pclgraph/model_coefficients_data.hpp>
 #include <pclgraph/nodes/nodes.hpp>
 #include <pclgraph/nodes/register_nodes.hpp>
+#include <pclgraph/pclgraph.hpp>
 #include <pclgraph/point_type.hpp>
 #include <taskgraph/Controller.hpp>
 #include <taskgraph/Error.hpp>
@@ -75,6 +79,24 @@ std::shared_ptr<pg::CloudData> MakeFpfhData(std::size_t count) {
                  pg::kPointTypeFpfhSignature33));
 }
 
+const pg::PclNodeDesc* DescFor(std::string_view type_id) {
+  for (const pg::PclNodeDesc* desc : pg::AllPclNodeDescs()) {
+    if (desc != nullptr && desc->type_id == type_id) {
+      return desc;
+    }
+  }
+  return nullptr;
+}
+
+std::shared_ptr<pg::PclAlgorithmNode> MakeNode(std::string_view type_id) {
+  const pg::PclNodeDesc* desc = DescFor(type_id);
+  if (desc == nullptr) {
+    throw std::runtime_error("missing node descriptor: " +
+                             std::string(type_id));
+  }
+  return std::make_shared<pg::PclAlgorithmNode>(desc);
+}
+
 bool SetProp(tg::Node& node, std::string_view name, tg::PropertyValue value) {
   const auto& properties = node.getProperties();
   for (std::size_t i = 0; i < properties.size(); ++i) {
@@ -110,14 +132,23 @@ int PropertyIndex(const tg::Node& node, std::string_view name) {
   return -1;
 }
 
-std::string CategoryOf(const tg::Controller& controller,
-                       std::string_view type_id) {
-  for (const auto& type : controller.nodeTypes()) {
-    if (type.type_id == type_id) {
-      return type.category;
+int TypeIndex(std::string_view node_type, std::string_view type_id) {
+  const pg::PclNodeDesc* desc = DescFor(node_type);
+  if (desc == nullptr) {
+    return -1;
+  }
+  for (std::size_t index = 0; index < desc->point_types.size(); ++index) {
+    if (desc->point_types[index] == type_id) {
+      return static_cast<int>(index);
     }
   }
-  return {};
+  return -1;
+}
+
+std::vector<std::string_view> TypesOf(std::string_view node_type) {
+  const pg::PclNodeDesc* desc = DescFor(node_type);
+  return desc == nullptr ? std::vector<std::string_view>{}
+                         : desc->point_types;
 }
 
 int RegistryIndex(std::string_view id) {
@@ -130,14 +161,14 @@ int RegistryIndex(std::string_view id) {
   return -1;
 }
 
-int AlgorithmTypeIndex(std::string_view algo_id, std::string_view type_id) {
-  const auto types = pg::AlgorithmRegistry::Instance().TypesFor(algo_id);
-  for (std::size_t index = 0; index < types.size(); ++index) {
-    if (types[index] == type_id) {
-      return static_cast<int>(index);
+std::string CategoryOf(const tg::Controller& controller,
+                       std::string_view type_id) {
+  for (const auto& type : controller.nodeTypes()) {
+    if (type.type_id == type_id) {
+      return type.category;
     }
   }
-  return -1;
+  return {};
 }
 
 const tg::LogRecord* FindLogRecord(const std::vector<tg::LogRecord>& records,
@@ -184,35 +215,34 @@ TEST_F(NodesTest, ReaderInfersPointTypeFromHeader) {
   const auto path = dir_ / "cloud.pcd";
   ASSERT_TRUE(WriteXyzPcd(path));
 
-  pg::PointCloudReaderNode reader;
-  ASSERT_NE(reader.outputPort(0), nullptr);
-  EXPECT_TRUE(reader.outputPort(0)->data_type.id.empty());
+  auto reader = MakeNode("pcl.io.reader");
+  ASSERT_NE(reader->outputPort(0), nullptr);
+  EXPECT_TRUE(reader->outputPort(0)->data_type.id.empty());
 
-  ASSERT_TRUE(SetProp(reader, "path", path.string()));
-  ASSERT_NE(reader.outputPort(0), nullptr);
-  EXPECT_EQ(reader.outputPort(0)->data_type.id, pg::kPointTypeXyz);
-  EXPECT_EQ(reader.outputPort(0)->data_type.name, "PointXYZ");
+  ASSERT_TRUE(SetProp(*reader, "path", path.string()));
+  ASSERT_NE(reader->outputPort(0), nullptr);
+  EXPECT_EQ(reader->outputPort(0)->data_type.id, pg::kPointTypeXyz);
+  EXPECT_EQ(reader->outputPort(0)->data_type.name, "PointXYZ");
 
-  reader.compute();
+  reader->compute();
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(reader.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(reader->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   ASSERT_EQ(output->as<pcl::PointXYZ>()->size(), 12u);
 }
 
 TEST_F(NodesTest, VoxelGridDownsamples) {
-  pg::VoxelGridNode grid;
-  ASSERT_TRUE(SetProp(grid, "leaf_x", 2.0));
-  ASSERT_TRUE(SetProp(grid, "leaf_y", 2.0));
-  ASSERT_TRUE(SetProp(grid, "leaf_z", 2.0));
-  ASSERT_TRUE(SetProp(grid, "min_points", 1));
+  auto grid = MakeNode("pcl.filter.voxel_grid");
+  ASSERT_TRUE(SetProp(*grid, "leaf_x", 2.0));
+  ASSERT_TRUE(SetProp(*grid, "leaf_y", 2.0));
+  ASSERT_TRUE(SetProp(*grid, "leaf_z", 2.0));
+  ASSERT_TRUE(SetProp(*grid, "min_points", 1));
 
-  const auto input = MakeXyzData();
-  grid.setInPortData(0, input);
-  grid.compute();
+  grid->setInPortData(0, MakeXyzData());
+  grid->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(grid.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(grid->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
   EXPECT_GT(output->as<pcl::PointXYZ>()->size(), 0u);
@@ -220,29 +250,27 @@ TEST_F(NodesTest, VoxelGridDownsamples) {
 }
 
 TEST_F(NodesTest, PassThroughFiltersZRange) {
-  pg::PassThroughNode pass;
-  ASSERT_TRUE(SetProp(pass, "field_name", 2));
-  ASSERT_TRUE(SetProp(pass, "limit_min", -0.5));
-  ASSERT_TRUE(SetProp(pass, "limit_max", 2.5));
+  auto pass = MakeNode("pcl.filter.passthrough");
+  ASSERT_TRUE(SetProp(*pass, "field_name", 2));
+  ASSERT_TRUE(SetProp(*pass, "limit_min", -0.5));
+  ASSERT_TRUE(SetProp(*pass, "limit_max", 2.5));
 
-  const auto input = MakeXyzData();
-  pass.setInPortData(0, input);
-  pass.compute();
+  pass->setInPortData(0, MakeXyzData());
+  pass->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(pass.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(pass->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 9u);
 }
 
 TEST_F(NodesTest, NormalEstimationProducesPointNormal) {
-  pg::NormalEstimationNode normal;
-  const auto input = MakeXyzData();
-  normal.setInPortData(0, input);
-  normal.compute();
+  auto normal = MakeNode("pcl.features.normal_estimation");
+  normal->setInPortData(0, MakeXyzData());
+  normal->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(normal.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(normal->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyzNormal);
   ASSERT_EQ(output->as<pcl::PointNormal>()->size(), 12u);
@@ -251,16 +279,16 @@ TEST_F(NodesTest, NormalEstimationProducesPointNormal) {
 }
 
 TEST_F(NodesTest, ConvertChangesPointType) {
-  pg::PointCloudConvertNode convert;
-  const int output_index = RegistryIndex(pg::kPointTypeXyzNormal);
+  auto convert = MakeNode("pcl.tool.convert");
+  const int output_index = TypeIndex("pcl.tool.convert",
+                                     pg::kPointTypeXyzNormal);
   ASSERT_GE(output_index, 0);
-  ASSERT_TRUE(SetProp(convert, "output_type", output_index));
-  const auto input = MakeXyzData();
-  convert.setInPortData(0, input);
-  convert.compute();
+  ASSERT_TRUE(SetProp(*convert, "output_type", output_index));
+  convert->setInPortData(0, MakeXyzData());
+  convert->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(convert.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(convert->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyzNormal);
   ASSERT_EQ(output->as<pcl::PointNormal>()->size(), 12u);
@@ -268,269 +296,107 @@ TEST_F(NodesTest, ConvertChangesPointType) {
 
 TEST_F(NodesTest, WriterWritesPcd) {
   const auto path = dir_ / "out.pcd";
-  pg::PointCloudWriterNode writer;
-  ASSERT_TRUE(SetProp(writer, "path", path.string()));
-  ASSERT_TRUE(SetProp(writer, "input_type", 0));
-  const auto input = MakeXyzData();
-  writer.setInPortData(0, input);
-  writer.compute();
+  auto writer = MakeNode("pcl.io.writer");
+  ASSERT_TRUE(SetProp(*writer, "path", path.string()));
+  ASSERT_TRUE(SetProp(*writer, "input_type", 0));
+  writer->setInPortData(0, MakeXyzData());
+  writer->compute();
   EXPECT_TRUE(std::filesystem::exists(path));
 }
 
 TEST_F(NodesTest, ReaderInfersFromPlyRoundTrip) {
   const auto path = dir_ / "out.ply";
-  pg::PointCloudWriterNode writer;
-  ASSERT_TRUE(SetProp(writer, "path", path.string()));
-  ASSERT_TRUE(SetProp(writer, "input_type", 0));
-  ASSERT_TRUE(SetProp(writer, "format", 2));
-  const auto input = MakeXyzData();
-  writer.setInPortData(0, input);
-  writer.compute();
+  auto writer = MakeNode("pcl.io.writer");
+  ASSERT_TRUE(SetProp(*writer, "path", path.string()));
+  ASSERT_TRUE(SetProp(*writer, "input_type", 0));
+  ASSERT_TRUE(SetProp(*writer, "format", 2));
+  writer->setInPortData(0, MakeXyzData());
+  writer->compute();
   ASSERT_TRUE(std::filesystem::exists(path));
 
-  pg::PointCloudReaderNode reader;
-  ASSERT_TRUE(SetProp(reader, "path", path.string()));
-  ASSERT_NE(reader.outputPort(0), nullptr);
-  EXPECT_EQ(reader.outputPort(0)->data_type.id, pg::kPointTypeXyz);
-  reader.compute();
+  auto reader = MakeNode("pcl.io.reader");
+  ASSERT_TRUE(SetProp(*reader, "path", path.string()));
+  ASSERT_NE(reader->outputPort(0), nullptr);
+  EXPECT_EQ(reader->outputPort(0)->data_type.id, pg::kPointTypeXyz);
+  reader->compute();
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(reader.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(reader->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 12u);
 }
 
 TEST_F(NodesTest, TypeSelectorsUsePortPlacement) {
-  pg::PointCloudReaderNode reader;
-  EXPECT_TRUE(HasNodeSelector(reader, "point_type"));
-  EXPECT_EQ(reader.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(reader, "point_type"));
-  EXPECT_EQ(reader.portTypeProperty(tg::PortType::In, 0), -1);
+  for (const pg::PclNodeDesc* desc : pg::AllPclNodeDescs()) {
+    auto node = std::make_shared<pg::PclAlgorithmNode>(desc);
+    for (const pg::PropertySpec& spec : desc->properties) {
+      if (spec.choices == pg::PointTypeChoiceSource::None) {
+        continue;
+      }
+      const int index = PropertyIndex(*node, spec.name);
+      ASSERT_GE(index, 0) << desc->type_id;
+      const auto& property = node->getProperties()[index];
+      EXPECT_EQ(property->hints.placement,
+                tg::PropertyPlacement::Port)
+          << desc->type_id << " / " << spec.name;
+      EXPECT_EQ(property->hints.editor, tg::PropertyEditor::Enum)
+          << desc->type_id << " / " << spec.name;
+      EXPECT_FALSE(property->hints.choices.empty())
+          << desc->type_id << " / " << spec.name;
+    }
 
-  pg::PointCloudWriterNode writer;
-  EXPECT_TRUE(HasNodeSelector(writer, "input_type"));
-  EXPECT_EQ(writer.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(writer, "input_type"));
-  EXPECT_EQ(writer.portTypeProperty(tg::PortType::Out, 0), -1);
+    const auto selector_for = [](const pg::PortSpec& port) {
+      if (!port.selector.empty()) {
+        return port.selector;
+      }
+      if (port.type.kind == pg::PortTypeRuleKind::Selected ||
+          port.type.kind == pg::PortTypeRuleKind::SelectedAuto) {
+        return port.type.property;
+      }
+      return std::string_view{};
+    };
+    for (std::size_t index = 0; index < desc->inputs.size(); ++index) {
+      const std::string_view selector = selector_for(desc->inputs[index]);
+      const int expected = selector.empty() ? -1 : PropertyIndex(*node, selector);
+      EXPECT_EQ(node->portTypeProperty(tg::PortType::In,
+                                       static_cast<unsigned int>(index)),
+                expected)
+          << desc->type_id << " input " << index;
+    }
+    for (std::size_t index = 0; index < desc->outputs.size(); ++index) {
+      const std::string_view selector = selector_for(desc->outputs[index]);
+      const int expected = selector.empty() ? -1 : PropertyIndex(*node, selector);
+      EXPECT_EQ(node->portTypeProperty(tg::PortType::Out,
+                                       static_cast<unsigned int>(index)),
+                expected)
+          << desc->type_id << " output " << index;
+    }
+  }
 
-  pg::VoxelGridNode grid;
-  EXPECT_TRUE(HasNodeSelector(grid, "point_type"));
-  EXPECT_EQ(grid.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(grid, "point_type"));
-  EXPECT_EQ(grid.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(grid, "point_type"));
+  auto reader = MakeNode("pcl.io.reader");
+  EXPECT_TRUE(HasNodeSelector(*reader, "point_type"));
+  EXPECT_EQ(reader->portTypeProperty(tg::PortType::Out, 0),
+            PropertyIndex(*reader, "point_type"));
 
-  pg::PassThroughNode pass;
-  EXPECT_TRUE(HasNodeSelector(pass, "point_type"));
-  EXPECT_EQ(pass.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(pass, "point_type"));
-  EXPECT_EQ(pass.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(pass, "point_type"));
+  auto convert = MakeNode("pcl.tool.convert");
+  EXPECT_TRUE(HasNodeSelector(*convert, "input_type"));
+  EXPECT_TRUE(HasNodeSelector(*convert, "output_type"));
+  EXPECT_EQ(convert->portTypeProperty(tg::PortType::In, 0),
+            PropertyIndex(*convert, "input_type"));
+  EXPECT_EQ(convert->portTypeProperty(tg::PortType::Out, 0),
+            PropertyIndex(*convert, "output_type"));
 
-  pg::NormalEstimationNode normal;
-  EXPECT_TRUE(HasNodeSelector(normal, "input_type"));
-  EXPECT_EQ(normal.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(normal, "input_type"));
-  EXPECT_EQ(normal.portTypeProperty(tg::PortType::Out, 0), -1);
-
-  pg::PointCloudConvertNode convert;
-  EXPECT_TRUE(HasNodeSelector(convert, "input_type"));
-  EXPECT_TRUE(HasNodeSelector(convert, "output_type"));
-  EXPECT_EQ(convert.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(convert, "input_type"));
-  EXPECT_EQ(convert.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(convert, "output_type"));
-
-  pg::MedianFilterNode median;
-  EXPECT_TRUE(HasNodeSelector(median, "point_type"));
-  EXPECT_EQ(median.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(median, "point_type"));
-  EXPECT_EQ(median.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(median, "point_type"));
-
-  pg::RadiusOutlierRemovalNode radius;
-  EXPECT_TRUE(HasNodeSelector(radius, "point_type"));
-  EXPECT_EQ(radius.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(radius, "point_type"));
-  EXPECT_EQ(radius.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(radius, "point_type"));
-
-  pg::CropBoxNode crop;
-  EXPECT_TRUE(HasNodeSelector(crop, "point_type"));
-  EXPECT_EQ(crop.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(crop, "point_type"));
-  EXPECT_EQ(crop.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(crop, "point_type"));
-
-  pg::ApproximateVoxelGridNode approx;
-  EXPECT_TRUE(HasNodeSelector(approx, "point_type"));
-  EXPECT_EQ(approx.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(approx, "point_type"));
-  EXPECT_EQ(approx.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(approx, "point_type"));
-
-  pg::UniformSamplingNode uniform;
-  EXPECT_TRUE(HasNodeSelector(uniform, "point_type"));
-  EXPECT_EQ(uniform.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(uniform, "point_type"));
-  EXPECT_EQ(uniform.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(uniform, "point_type"));
-
-  pg::RemoveNanNode remove_nan;
-  EXPECT_TRUE(HasNodeSelector(remove_nan, "point_type"));
-  EXPECT_EQ(remove_nan.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(remove_nan, "point_type"));
-  EXPECT_EQ(remove_nan.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(remove_nan, "point_type"));
-
-  pg::BilateralFilterNode bilateral;
-  EXPECT_TRUE(HasNodeSelector(bilateral, "point_type"));
-  EXPECT_EQ(bilateral.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(bilateral, "point_type"));
-  EXPECT_EQ(bilateral.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(bilateral, "point_type"));
-
-  pg::FastBilateralFilterNode fast_bilateral;
-  EXPECT_TRUE(HasNodeSelector(fast_bilateral, "point_type"));
-  EXPECT_EQ(fast_bilateral.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(fast_bilateral, "point_type"));
-  EXPECT_EQ(fast_bilateral.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(fast_bilateral, "point_type"));
-
-  pg::ShadowPointsNode shadow;
-  EXPECT_TRUE(HasNodeSelector(shadow, "point_type"));
-  EXPECT_EQ(shadow.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(shadow, "point_type"));
-  EXPECT_EQ(shadow.portTypeProperty(tg::PortType::In, 1), -1);
-  EXPECT_EQ(shadow.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(shadow, "point_type"));
-
-  pg::CovarianceSamplingNode covariance;
-  EXPECT_TRUE(HasNodeSelector(covariance, "point_type"));
-  EXPECT_EQ(covariance.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(covariance, "point_type"));
-  EXPECT_EQ(covariance.portTypeProperty(tg::PortType::In, 1), -1);
-  EXPECT_EQ(covariance.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(covariance, "point_type"));
-
-  pg::FpfhEstimationNode fpfh;
-  EXPECT_TRUE(HasNodeSelector(fpfh, "point_type"));
-  EXPECT_EQ(fpfh.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(fpfh, "point_type"));
-  EXPECT_EQ(fpfh.portTypeProperty(tg::PortType::In, 1), -1);
-  EXPECT_EQ(fpfh.portTypeProperty(tg::PortType::Out, 0), -1);
-
-  pg::IcpPointToPointNode icp;
-  EXPECT_TRUE(HasNodeSelector(icp, "point_type"));
-  EXPECT_EQ(icp.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(icp, "point_type"));
-  EXPECT_EQ(icp.portTypeProperty(tg::PortType::In, 1),
-            PropertyIndex(icp, "point_type"));
-  EXPECT_EQ(icp.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(icp, "point_type"));
-  EXPECT_EQ(icp.portTypeProperty(tg::PortType::Out, 1), -1);
-
-  pg::NdtNode ndt;
-  EXPECT_TRUE(HasNodeSelector(ndt, "point_type"));
-  EXPECT_EQ(ndt.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(ndt, "point_type"));
-  EXPECT_EQ(ndt.portTypeProperty(tg::PortType::In, 1),
-            PropertyIndex(ndt, "point_type"));
-  EXPECT_EQ(ndt.portTypeProperty(tg::PortType::Out, 0), -1);
-
-  pg::TransformPointCloudNode transform_cloud;
-  EXPECT_TRUE(HasNodeSelector(transform_cloud, "point_type"));
-  EXPECT_EQ(transform_cloud.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(transform_cloud, "point_type"));
-  EXPECT_EQ(transform_cloud.portTypeProperty(tg::PortType::In, 1), -1);
-  EXPECT_EQ(transform_cloud.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(transform_cloud, "point_type"));
-
-  pg::ConcatenateFieldsNode concatenate;
-  EXPECT_TRUE(HasNodeSelector(concatenate, "point_type"));
-  EXPECT_EQ(concatenate.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(concatenate, "point_type"));
-  EXPECT_EQ(concatenate.portTypeProperty(tg::PortType::In, 1), -1);
-  EXPECT_EQ(concatenate.portTypeProperty(tg::PortType::Out, 0), -1);
-
-  pg::PointCloudMergeNode merge;
-  EXPECT_TRUE(HasNodeSelector(merge, "point_type"));
-  EXPECT_EQ(merge.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(merge, "point_type"));
-  EXPECT_EQ(merge.portTypeProperty(tg::PortType::In, 1),
-            PropertyIndex(merge, "point_type"));
-  EXPECT_EQ(merge.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(merge, "point_type"));
-
-  pg::CalcModelResoNode calc_reso;
-  EXPECT_EQ(calc_reso.portTypeProperty(tg::PortType::In, 0), -1);
-  EXPECT_EQ(calc_reso.portTypeProperty(tg::PortType::Out, 0), -1);
-
-  pg::SacIaNode sac_ia;
-  EXPECT_TRUE(HasNodeSelector(sac_ia, "point_type"));
-  EXPECT_EQ(sac_ia.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(sac_ia, "point_type"));
-  EXPECT_EQ(sac_ia.portTypeProperty(tg::PortType::In, 1), -1);
-  EXPECT_EQ(sac_ia.portTypeProperty(tg::PortType::In, 2),
-            PropertyIndex(sac_ia, "point_type"));
-  EXPECT_EQ(sac_ia.portTypeProperty(tg::PortType::In, 3), -1);
-  EXPECT_EQ(sac_ia.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(sac_ia, "point_type"));
-  EXPECT_EQ(sac_ia.portTypeProperty(tg::PortType::Out, 1), -1);
-
-  pg::NormalSpaceSamplingNode normal_space;
-  EXPECT_TRUE(HasNodeSelector(normal_space, "point_type"));
-  EXPECT_EQ(normal_space.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(normal_space, "point_type"));
-  EXPECT_EQ(normal_space.portTypeProperty(tg::PortType::In, 1), -1);
-  EXPECT_EQ(normal_space.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(normal_space, "point_type"));
-
-  pg::FpcsNode fpcs;
-  EXPECT_TRUE(HasNodeSelector(fpcs, "point_type"));
-  EXPECT_EQ(fpcs.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(fpcs, "point_type"));
-  EXPECT_EQ(fpcs.portTypeProperty(tg::PortType::In, 1),
-            PropertyIndex(fpcs, "point_type"));
-  EXPECT_EQ(fpcs.portTypeProperty(tg::PortType::In, 2), -1);
-  EXPECT_EQ(fpcs.portTypeProperty(tg::PortType::In, 3), -1);
-  EXPECT_EQ(fpcs.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(fpcs, "point_type"));
-  EXPECT_EQ(fpcs.portTypeProperty(tg::PortType::Out, 1), -1);
-
-  pg::IcpPointToPlaneNode icp_p2plane;
-  EXPECT_TRUE(HasNodeSelector(icp_p2plane, "point_type"));
-  EXPECT_EQ(icp_p2plane.portTypeProperty(tg::PortType::In, 0),
-            PropertyIndex(icp_p2plane, "point_type"));
-  EXPECT_EQ(icp_p2plane.portTypeProperty(tg::PortType::In, 1),
-            PropertyIndex(icp_p2plane, "point_type"));
-  EXPECT_EQ(icp_p2plane.portTypeProperty(tg::PortType::Out, 0),
-            PropertyIndex(icp_p2plane, "point_type"));
-  EXPECT_EQ(icp_p2plane.portTypeProperty(tg::PortType::Out, 1), -1);
-
-  pg::SiftKeypointNode sift;
-  EXPECT_FALSE(HasNodeSelector(sift, "point_type"));
-  EXPECT_EQ(sift.portTypeProperty(tg::PortType::In, 0), -1);
-  EXPECT_EQ(sift.portTypeProperty(tg::PortType::Out, 0), -1);
-
-  pg::IssKeypoint3DNode iss;
-  EXPECT_FALSE(HasNodeSelector(iss, "point_type"));
-  EXPECT_EQ(iss.portTypeProperty(tg::PortType::In, 0), -1);
-  EXPECT_EQ(iss.portTypeProperty(tg::PortType::Out, 0), -1);
-
-  pg::HarrisKeypoint3DNode harris;
-  EXPECT_FALSE(HasNodeSelector(harris, "point_type"));
-  EXPECT_EQ(harris.portTypeProperty(tg::PortType::In, 0), -1);
-  EXPECT_EQ(harris.portTypeProperty(tg::PortType::In, 1), -1);
-  EXPECT_EQ(harris.portTypeProperty(tg::PortType::Out, 0), -1);
+  auto sift = MakeNode("pcl.keypoints.sift");
+  EXPECT_FALSE(HasNodeSelector(*sift, "point_type"));
+  EXPECT_EQ(sift->portTypeProperty(tg::PortType::In, 0), -1);
+  EXPECT_EQ(sift->portTypeProperty(tg::PortType::Out, 0), -1);
 }
 
 TEST_F(NodesTest, MedianFilterRequiresOrganized) {
-  pg::MedianFilterNode node;
-  ASSERT_TRUE(SetProp(node, "window_size", 3));
+  auto node = MakeNode("pcl.filter.median_filter");
+  ASSERT_TRUE(SetProp(*node, "window_size", 3));
 
-  const auto flat = MakeXyzData();
-  node.setInPortData(0, flat);
-  EXPECT_THROW(node.compute(), tg::NodeError);
+  node->setInPortData(0, MakeXyzData());
+  EXPECT_THROW(node->compute(), tg::NodeError);
 
   auto cloud = std::make_shared<pcl::PointCloud<pcl::PointXYZ>>();
   cloud->width = 4;
@@ -544,12 +410,11 @@ TEST_F(NodesTest, MedianFilterRequiresOrganized) {
     }
   }
   cloud->at(1, 1).z = 10.0f;
-  const auto organized = MakeCloudData(cloud);
-  node.setInPortData(0, organized);
-  node.compute();
+  node->setInPortData(0, MakeCloudData(cloud));
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 16u);
 }
@@ -561,65 +426,152 @@ TEST_F(NodesTest, RadiusOutlierRemovalDropsIsolatedPoint) {
   }
   cloud->push_back(pcl::PointXYZ{10.0f, 10.0f, 10.0f});
 
-  pg::RadiusOutlierRemovalNode node;
-  ASSERT_TRUE(SetProp(node, "search_radius", 0.2));
-  ASSERT_TRUE(SetProp(node, "min_neighbors", 2));
-  const auto input = MakeCloudData(cloud);
-  node.setInPortData(0, input);
-  node.compute();
+  auto node = MakeNode("pcl.filter.radius_outlier_removal");
+  ASSERT_TRUE(SetProp(*node, "search_radius", 0.2));
+  ASSERT_TRUE(SetProp(*node, "min_neighbors", 2));
+  node->setInPortData(0, MakeCloudData(cloud));
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 5u);
 }
 
 TEST_F(NodesTest, CropBoxFiltersKnownBounds) {
-  pg::CropBoxNode node;
-  ASSERT_TRUE(SetProp(node, "min_x", 0.0));
-  ASSERT_TRUE(SetProp(node, "min_y", 0.0));
-  ASSERT_TRUE(SetProp(node, "min_z", 0.0));
-  ASSERT_TRUE(SetProp(node, "max_x", 0.5));
-  ASSERT_TRUE(SetProp(node, "max_y", 1.5));
-  ASSERT_TRUE(SetProp(node, "max_z", 1.5));
-  const auto input = MakeXyzData();
-  node.setInPortData(0, input);
-  node.compute();
+  auto node = MakeNode("pcl.filter.crop_box");
+  ASSERT_TRUE(SetProp(*node, "min_x", 0.0));
+  ASSERT_TRUE(SetProp(*node, "min_y", 0.0));
+  ASSERT_TRUE(SetProp(*node, "min_z", 0.0));
+  ASSERT_TRUE(SetProp(*node, "max_x", 0.5));
+  ASSERT_TRUE(SetProp(*node, "max_y", 1.5));
+  ASSERT_TRUE(SetProp(*node, "max_z", 1.5));
+  node->setInPortData(0, MakeXyzData());
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 2u);
 }
 
 TEST_F(NodesTest, ApproximateVoxelGridDownsamples) {
-  pg::ApproximateVoxelGridNode node;
-  ASSERT_TRUE(SetProp(node, "leaf_x", 2.0));
-  ASSERT_TRUE(SetProp(node, "leaf_y", 2.0));
-  ASSERT_TRUE(SetProp(node, "leaf_z", 2.0));
-  const auto input = MakeXyzData();
-  node.setInPortData(0, input);
-  node.compute();
+  auto node = MakeNode("pcl.filter.approximate_voxel_grid");
+  ASSERT_TRUE(SetProp(*node, "leaf_x", 2.0));
+  ASSERT_TRUE(SetProp(*node, "leaf_y", 2.0));
+  ASSERT_TRUE(SetProp(*node, "leaf_z", 2.0));
+  node->setInPortData(0, MakeXyzData());
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_GT(output->as<pcl::PointXYZ>()->size(), 0u);
   EXPECT_LT(output->as<pcl::PointXYZ>()->size(), 12u);
 }
 
 TEST_F(NodesTest, UniformSamplingDownsamples) {
-  pg::UniformSamplingNode node;
-  ASSERT_TRUE(SetProp(node, "search_radius", 1.5));
-  const auto input = MakeXyzData();
-  node.setInPortData(0, input);
-  node.compute();
+  auto node = MakeNode("pcl.filter.uniform_sampling");
+  ASSERT_TRUE(SetProp(*node, "search_radius", 1.5));
+  node->setInPortData(0, MakeXyzData());
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_GT(output->as<pcl::PointXYZ>()->size(), 0u);
   EXPECT_LT(output->as<pcl::PointXYZ>()->size(), 12u);
+}
+
+TEST_F(NodesTest, FarthestPointSamplingSelectsPoints) {
+  auto node = MakeNode("pcl.filter.farthest_point_sampling");
+  ASSERT_TRUE(SetProp(*node, "sample", 5));
+  ASSERT_TRUE(SetProp(*node, "seed", 0));
+  node->setInPortData(0, MakeXyzData());
+  node->compute();
+
+  const auto output =
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
+  ASSERT_NE(output, nullptr);
+  EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
+  EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 5u);
+}
+
+TEST_F(NodesTest, GridMinimumDownsamples) {
+  auto node = MakeNode("pcl.filter.grid_minimum");
+  ASSERT_TRUE(SetProp(*node, "resolution", 2.0));
+  node->setInPortData(0, MakeXyzData());
+  node->compute();
+
+  const auto output =
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
+  ASSERT_NE(output, nullptr);
+  EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
+  EXPECT_GT(output->as<pcl::PointXYZ>()->size(), 0u);
+  EXPECT_LT(output->as<pcl::PointXYZ>()->size(), 12u);
+}
+
+TEST_F(NodesTest, LocalMaximumDownsamples) {
+  auto node = MakeNode("pcl.filter.local_maximum");
+  ASSERT_TRUE(SetProp(*node, "radius", 0.5));
+  node->setInPortData(0, MakeXyzData());
+  node->compute();
+
+  const auto output =
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
+  ASSERT_NE(output, nullptr);
+  EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
+  EXPECT_GT(output->as<pcl::PointXYZ>()->size(), 0u);
+  EXPECT_LE(output->as<pcl::PointXYZ>()->size(), 12u);
+}
+
+TEST_F(NodesTest, RandomSampleSelectsPoints) {
+  auto node = MakeNode("pcl.filter.random_sample");
+  ASSERT_TRUE(SetProp(*node, "sample", 5));
+  ASSERT_TRUE(SetProp(*node, "seed", 0));
+  node->setInPortData(0, MakeXyzData());
+  node->compute();
+
+  const auto output =
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
+  ASSERT_NE(output, nullptr);
+  EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
+  EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 5u);
+}
+
+TEST_F(NodesTest, StatisticalOutlierRemovalFiltersOutlier) {
+  auto cloud = std::make_shared<pcl::PointCloud<pcl::PointXYZ>>();
+  for (int i = 0; i < 10; ++i) {
+    cloud->push_back(pcl::PointXYZ{0.01f * static_cast<float>(i), 0.0f, 0.0f});
+  }
+  cloud->push_back(pcl::PointXYZ{20.0f, 20.0f, 20.0f});
+
+  auto node = MakeNode("pcl.filter.statistical_outlier_removal");
+  ASSERT_TRUE(SetProp(*node, "mean_k", 3));
+  ASSERT_TRUE(SetProp(*node, "stddev_mul_thresh", 0.1));
+  node->setInPortData(0, MakeCloudData(cloud));
+  node->compute();
+
+  const auto output =
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
+  ASSERT_NE(output, nullptr);
+  EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
+  EXPECT_LT(output->as<pcl::PointXYZ>()->size(), cloud->size());
+  EXPECT_GT(output->as<pcl::PointXYZ>()->size(), 0u);
+}
+
+TEST_F(NodesTest, FastBilateralFilterNonOmpRequiresOrganized) {
+  auto node = MakeNode("pcl.filter.fast_bilateral_filter");
+  node->setInPortData(0, MakeXyzData());
+  EXPECT_THROW(node->compute(), tg::NodeError);
+
+  node->setInPortData(0, MakeCloudData(MakeOrganizedXyzCloud()));
+  node->compute();
+  const auto output =
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
+  ASSERT_NE(output, nullptr);
+  EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
+  EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 16u);
 }
 
 TEST_F(NodesTest, RemoveNanDropsInvalidPoints) {
@@ -629,13 +581,12 @@ TEST_F(NodesTest, RemoveNanDropsInvalidPoints) {
   cloud->push_back(pcl::PointXYZ{std::numeric_limits<float>::quiet_NaN(), 0.0f,
                                  0.0f});
 
-  pg::RemoveNanNode node;
-  const auto input = MakeCloudData(cloud);
-  node.setInPortData(0, input);
-  node.compute();
+  auto node = MakeNode("pcl.filter.remove_nan");
+  node->setInPortData(0, MakeCloudData(cloud));
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 1u);
 }
@@ -649,13 +600,14 @@ TEST_F(NodesTest, FilterSupportsPclExtendedTypes) {
   const auto xyz_l_data = std::make_shared<pg::CloudData>(
       xyz_l_cloud, registry.Find(pg::kPointTypeXyzL));
 
-  pg::VoxelGridNode grid;
-  ASSERT_TRUE(SetProp(grid, "point_type",
-                      AlgorithmTypeIndex("voxel_grid", pg::kPointTypeXyzL)));
-  grid.setInPortData(0, xyz_l_data);
-  grid.compute();
+  auto grid = MakeNode("pcl.filter.voxel_grid");
+  ASSERT_TRUE(SetProp(*grid, "point_type",
+                      TypeIndex("pcl.filter.voxel_grid",
+                                pg::kPointTypeXyzL)));
+  grid->setInPortData(0, xyz_l_data);
+  grid->compute();
   const auto xyz_l_out =
-      std::dynamic_pointer_cast<pg::CloudData>(grid.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(grid->getOutPortData(0));
   ASSERT_NE(xyz_l_out, nullptr);
   EXPECT_EQ(xyz_l_out->type().id, pg::kPointTypeXyzL);
 
@@ -675,22 +627,21 @@ TEST_F(NodesTest, FilterSupportsPclExtendedTypes) {
   const auto surfel_data = std::make_shared<pg::CloudData>(
       surfel_cloud, registry.Find(pg::kPointTypeSurfel));
 
-  pg::VoxelGridNode surfel_grid;
-  ASSERT_TRUE(SetProp(
-      surfel_grid, "point_type",
-      AlgorithmTypeIndex("voxel_grid", pg::kPointTypeSurfel)));
-  surfel_grid.setInPortData(0, surfel_data);
-  surfel_grid.compute();
+  auto surfel_grid = MakeNode("pcl.filter.voxel_grid");
+  ASSERT_TRUE(SetProp(*surfel_grid, "point_type",
+                      TypeIndex("pcl.filter.voxel_grid",
+                                pg::kPointTypeSurfel)));
+  surfel_grid->setInPortData(0, surfel_data);
+  surfel_grid->compute();
   const auto surfel_out =
-      std::dynamic_pointer_cast<pg::CloudData>(surfel_grid.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(surfel_grid->getOutPortData(0));
   ASSERT_NE(surfel_out, nullptr);
   EXPECT_EQ(surfel_out->type().id, pg::kPointTypeSurfel);
 }
 
 TEST_F(NodesTest, NormalEstimationUsesPclPrecompiledPairs) {
   auto& registry = pg::PointTypeRegistry::Instance();
-  const auto ids =
-      pg::AlgorithmRegistry::Instance().TypesFor("normal_estimation");
+  const auto ids = TypesOf("pcl.features.normal_estimation");
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyzi), ids.end());
   EXPECT_EQ(std::find(ids.begin(), ids.end(), pg::kPointTypeXyziNormal),
             ids.end());
@@ -713,27 +664,27 @@ TEST_F(NodesTest, NormalEstimationUsesPclPrecompiledPairs) {
 
   const auto xyzi_data = std::make_shared<pg::CloudData>(
       xyzi_cloud, registry.Find(pg::kPointTypeXyzi));
-  pg::NormalEstimationNode xyzi_node;
-  ASSERT_TRUE(SetProp(
-      xyzi_node, "input_type",
-      AlgorithmTypeIndex("normal_estimation", pg::kPointTypeXyzi)));
-  xyzi_node.setInPortData(0, xyzi_data);
-  xyzi_node.compute();
+  auto xyzi_node = MakeNode("pcl.features.normal_estimation");
+  ASSERT_TRUE(SetProp(*xyzi_node, "input_type",
+                      TypeIndex("pcl.features.normal_estimation",
+                                pg::kPointTypeXyzi)));
+  xyzi_node->setInPortData(0, xyzi_data);
+  xyzi_node->compute();
   const auto xyzi_out =
-      std::dynamic_pointer_cast<pg::CloudData>(xyzi_node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(xyzi_node->getOutPortData(0));
   ASSERT_NE(xyzi_out, nullptr);
   EXPECT_EQ(xyzi_out->type().id, pg::kPointTypeXyzNormal);
 
   const auto rgb_data = std::make_shared<pg::CloudData>(
       rgb_cloud, registry.Find(pg::kPointTypeXyzRgb));
-  pg::NormalEstimationNode rgb_node;
-  ASSERT_TRUE(SetProp(
-      rgb_node, "input_type",
-      AlgorithmTypeIndex("normal_estimation", pg::kPointTypeXyzRgb)));
-  rgb_node.setInPortData(0, rgb_data);
-  rgb_node.compute();
+  auto rgb_node = MakeNode("pcl.features.normal_estimation");
+  ASSERT_TRUE(SetProp(*rgb_node, "input_type",
+                      TypeIndex("pcl.features.normal_estimation",
+                                pg::kPointTypeXyzRgb)));
+  rgb_node->setInPortData(0, rgb_data);
+  rgb_node->compute();
   const auto rgb_out =
-      std::dynamic_pointer_cast<pg::CloudData>(rgb_node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(rgb_node->getOutPortData(0));
   ASSERT_NE(rgb_out, nullptr);
   EXPECT_EQ(rgb_out->type().id, pg::kPointTypeXyzRgbNormal);
 }
@@ -746,20 +697,19 @@ TEST_F(NodesTest, ReaderInfersXyzLFromHeader) {
   pcl::PCDWriter writer;
   ASSERT_EQ(writer.write(path.string(), *cloud, false), 0);
 
-  pg::PointCloudReaderNode reader;
-  ASSERT_TRUE(SetProp(reader, "path", path.string()));
-  ASSERT_NE(reader.outputPort(0), nullptr);
-  EXPECT_EQ(reader.outputPort(0)->data_type.id, pg::kPointTypeXyzL);
-  reader.compute();
+  auto reader = MakeNode("pcl.io.reader");
+  ASSERT_TRUE(SetProp(*reader, "path", path.string()));
+  ASSERT_NE(reader->outputPort(0), nullptr);
+  EXPECT_EQ(reader->outputPort(0)->data_type.id, pg::kPointTypeXyzL);
+  reader->compute();
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(reader.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(reader->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->as<pcl::PointXYZL>()->size(), 2u);
 }
 
 TEST_F(NodesTest, BilateralFilterUsesPclTypeList) {
-  const auto ids =
-      pg::AlgorithmRegistry::Instance().TypesFor("bilateral_filter");
+  const auto ids = TypesOf("pcl.filter.bilateral_filter");
   ASSERT_EQ(ids.size(), 2u);
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyzi), ids.end());
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyziNormal),
@@ -779,23 +729,22 @@ TEST_F(NodesTest, BilateralFilterUsesPclTypeList) {
   const auto input = std::make_shared<pg::CloudData>(
       cloud, pg::PointTypeRegistry::Instance().Find(pg::kPointTypeXyzi));
 
-  pg::BilateralFilterNode node;
-  ASSERT_TRUE(SetProp(
-      node, "point_type",
-      AlgorithmTypeIndex("bilateral_filter", pg::kPointTypeXyzi)));
-  node.setInPortData(0, input);
-  node.compute();
+  auto node = MakeNode("pcl.filter.bilateral_filter");
+  ASSERT_TRUE(SetProp(*node, "point_type",
+                      TypeIndex("pcl.filter.bilateral_filter",
+                                pg::kPointTypeXyzi)));
+  node->setInPortData(0, input);
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyzi);
   EXPECT_EQ(output->as<pcl::PointXYZI>()->size(), 16u);
 }
 
 TEST_F(NodesTest, FastBilateralFilterRequiresOrganized) {
-  const auto ids =
-      pg::AlgorithmRegistry::Instance().TypesFor("fast_bilateral_filter");
+  const auto ids = TypesOf("pcl.filter.fast_bilateral_filter_omp");
   ASSERT_EQ(ids.size(), 3u);
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyz), ids.end());
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyzRgb),
@@ -803,10 +752,9 @@ TEST_F(NodesTest, FastBilateralFilterRequiresOrganized) {
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyzRgba),
             ids.end());
 
-  pg::FastBilateralFilterNode node;
-  const auto flat = MakeXyzData();
-  node.setInPortData(0, flat);
-  EXPECT_THROW(node.compute(), tg::NodeError);
+  auto node = MakeNode("pcl.filter.fast_bilateral_filter_omp");
+  node->setInPortData(0, MakeXyzData());
+  EXPECT_THROW(node->compute(), tg::NodeError);
 
   auto cloud = std::make_shared<pcl::PointCloud<pcl::PointXYZ>>();
   cloud->width = 4;
@@ -821,56 +769,50 @@ TEST_F(NodesTest, FastBilateralFilterRequiresOrganized) {
   }
   const auto input = std::make_shared<pg::CloudData>(
       cloud, pg::PointTypeRegistry::Instance().Find(pg::kPointTypeXyz));
-  node.setInPortData(0, input);
-  node.compute();
+  node->setInPortData(0, input);
+  node->compute();
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
   EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 16u);
 }
 
 TEST_F(NodesTest, ShadowPointsFiltersUsingNormals) {
-  const auto ids =
-      pg::AlgorithmRegistry::Instance().TypesFor("shadow_points");
+  const auto ids = TypesOf("pcl.filter.shadow_points");
   ASSERT_EQ(ids.size(), 18u);
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyzi), ids.end());
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeSurfel),
             ids.end());
 
-  pg::ShadowPointsNode node;
-  ASSERT_TRUE(SetProp(node, "threshold", 0.0));
-  const auto cloud = MakeXyzData();
-  const auto normals = MakeNormalData(12);
-  node.setInPortData(0, cloud);
-  node.setInPortData(1, normals);
-  node.compute();
+  auto node = MakeNode("pcl.filter.shadow_points");
+  ASSERT_TRUE(SetProp(*node, "threshold", 0.0));
+  node->setInPortData(0, MakeXyzData());
+  node->setInPortData(1, MakeNormalData(12));
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
   EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 12u);
 }
 
 TEST_F(NodesTest, CovarianceSamplingSelectsRequestedCount) {
-  const auto ids =
-      pg::AlgorithmRegistry::Instance().TypesFor("covariance_sampling");
+  const auto ids = TypesOf("pcl.filter.covariance_sampling");
   ASSERT_EQ(ids.size(), 5u);
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyz), ids.end());
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyzRgba),
             ids.end());
 
-  pg::CovarianceSamplingNode node;
-  ASSERT_TRUE(SetProp(node, "number_samples", 5));
-  const auto cloud = MakeXyzData();
-  const auto normals = MakeNormalData(12);
-  node.setInPortData(0, cloud);
-  node.setInPortData(1, normals);
-  node.compute();
+  auto node = MakeNode("pcl.filter.covariance_sampling");
+  ASSERT_TRUE(SetProp(*node, "number_samples", 5));
+  node->setInPortData(0, MakeXyzData());
+  node->setInPortData(1, MakeNormalData(12));
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
   EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 5u);
@@ -879,24 +821,22 @@ TEST_F(NodesTest, CovarianceSamplingSelectsRequestedCount) {
 TEST_F(NodesTest, NormalsInputsAreValidated) {
   const auto cloud = MakeXyzData();
 
-  pg::ShadowPointsNode shadow;
-  shadow.setInPortData(0, cloud);
-  EXPECT_THROW(shadow.compute(), tg::NodeError);
+  auto shadow = MakeNode("pcl.filter.shadow_points");
+  shadow->setInPortData(0, cloud);
+  EXPECT_THROW(shadow->compute(), tg::NodeError);
 
-  const auto short_normals = MakeNormalData(11);
-  shadow.setInPortData(1, short_normals);
-  EXPECT_THROW(shadow.compute(), tg::NodeError);
+  shadow->setInPortData(1, MakeNormalData(11));
+  EXPECT_THROW(shadow->compute(), tg::NodeError);
 
-  pg::CovarianceSamplingNode covariance;
-  ASSERT_TRUE(SetProp(covariance, "number_samples", 100));
-  const auto normals = MakeNormalData(12);
-  covariance.setInPortData(0, cloud);
-  covariance.setInPortData(1, normals);
-  EXPECT_THROW(covariance.compute(), tg::NodeError);
+  auto covariance = MakeNode("pcl.filter.covariance_sampling");
+  ASSERT_TRUE(SetProp(*covariance, "number_samples", 100));
+  covariance->setInPortData(0, cloud);
+  covariance->setInPortData(1, MakeNormalData(12));
+  EXPECT_THROW(covariance->compute(), tg::NodeError);
 }
 
 TEST_F(NodesTest, FpfhEstimationComputesSignatures) {
-  const auto ids = pg::AlgorithmRegistry::Instance().TypesFor("fpfh");
+  const auto ids = TypesOf("pcl.features.fpfh");
   ASSERT_EQ(ids.size(), 5u);
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyz), ids.end());
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyzi), ids.end());
@@ -909,28 +849,178 @@ TEST_F(NodesTest, FpfhEstimationComputesSignatures) {
   EXPECT_EQ(std::find(ids.begin(), ids.end(), pg::kPointTypeSurfel),
             ids.end());
 
-  pg::FpfhEstimationNode node;
-  const auto cloud = MakeXyzData();
-  const auto normals = MakeNormalData(12);
-  node.setInPortData(0, cloud);
-  node.setInPortData(1, normals);
-  node.compute();
+  auto node = MakeNode("pcl.features.fpfh");
+  node->setInPortData(0, MakeXyzData());
+  node->setInPortData(1, MakeNormalData(12));
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeFpfhSignature33);
   EXPECT_EQ(output->as<pcl::FPFHSignature33>()->size(), 12u);
 }
 
 TEST_F(NodesTest, FpfhValidatesNormals) {
-  pg::FpfhEstimationNode node;
-  node.setInPortData(0, MakeXyzData());
-  EXPECT_THROW(node.compute(), tg::NodeError);
+  auto node = MakeNode("pcl.features.fpfh");
+  node->setInPortData(0, MakeXyzData());
+  EXPECT_THROW(node->compute(), tg::NodeError);
 
-  const auto short_normals = MakeNormalData(11);
-  node.setInPortData(1, short_normals);
-  EXPECT_THROW(node.compute(), tg::NodeError);
+  node->setInPortData(1, MakeNormalData(11));
+  EXPECT_THROW(node->compute(), tg::NodeError);
+}
+
+TEST_F(NodesTest, NewFilterNodesAreRegistered) {
+  const std::vector<std::string_view> ids{
+      "pcl.filter.sampling_surface_normal",
+      "pcl.filter.frustum_culling",
+      "pcl.filter.voxel_grid_label",
+      "pcl.filter.extract_indices",
+      "pcl.filter.project_inliers",
+      "pcl.filter.model_outlier_removal",
+      "pcl.filter.conditional_removal",
+      "pcl.filter.crop_hull",
+      "pcl.filter.normal_refinement",
+      "pcl.filter.voxel_grid_covariance",
+      "pcl.filter.voxel_grid_occlusion_estimation",
+      "pcl.segmentation.sac_segmentation",
+      "pcl.surface.convex_hull",
+      "pcl.surface.concave_hull",
+  };
+  for (const auto id : ids) {
+    EXPECT_NE(DescFor(id), nullptr) << id;
+  }
+}
+
+TEST_F(NodesTest, NewNodesExposeDataTypePorts) {
+  const auto* sac = DescFor("pcl.segmentation.sac_segmentation");
+  ASSERT_NE(sac, nullptr);
+  ASSERT_EQ(sac->outputs.size(), 2u);
+  EXPECT_EQ(sac->outputs[0].type.kind, pg::PortTypeRuleKind::Indices);
+  EXPECT_EQ(sac->outputs[1].type.kind,
+            pg::PortTypeRuleKind::ModelCoefficients);
+
+  const auto* extract = DescFor("pcl.filter.extract_indices");
+  ASSERT_NE(extract, nullptr);
+  ASSERT_EQ(extract->inputs.size(), 2u);
+  EXPECT_EQ(extract->inputs[1].type.kind, pg::PortTypeRuleKind::Indices);
+
+  const auto* hull = DescFor("pcl.surface.convex_hull");
+  ASSERT_NE(hull, nullptr);
+  ASSERT_EQ(hull->outputs.size(), 2u);
+  EXPECT_EQ(hull->outputs[0].type.kind, pg::PortTypeRuleKind::PolygonMesh);
+}
+
+TEST_F(NodesTest, NewFilterNodesUseNoteSubcategories) {
+  tg::Controller controller;
+  pg::RegisterPclNodes(controller);
+  EXPECT_EQ(CategoryOf(controller, "pcl.filter.crop_hull"), "3D/filters/roi");
+  EXPECT_EQ(CategoryOf(controller, "pcl.filter.voxel_grid_label"),
+            "3D/filters/sampling");
+  EXPECT_EQ(CategoryOf(controller, "pcl.filter.model_outlier_removal"),
+            "3D/filters/denoising");
+  EXPECT_EQ(CategoryOf(controller, "pcl.filter.project_inliers"),
+            "3D/filters/other");
+  EXPECT_EQ(CategoryOf(controller, "pcl.segmentation.sac_segmentation"),
+            "3D/segmentation");
+  EXPECT_EQ(CategoryOf(controller, "pcl.surface.convex_hull"), "3D/surface");
+}
+
+TEST_F(NodesTest, ExtractIndicesSelectsRequestedPoints) {
+  auto node = MakeNode("pcl.filter.extract_indices");
+  node->setInPortData(0, MakeXyzData());
+  node->setInPortData(
+      1, std::make_shared<pg::IndicesData>(pcl::Indices{0, 2, 4, 6, 8, 10}));
+  node->compute();
+
+  const auto output =
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
+  ASSERT_NE(output, nullptr);
+  EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 6u);
+}
+
+TEST_F(NodesTest, ExtractIndicesRejectsOutOfRangeIndices) {
+  auto node = MakeNode("pcl.filter.extract_indices");
+  node->setInPortData(0, MakeXyzData());
+  node->setInPortData(
+      1, std::make_shared<pg::IndicesData>(pcl::Indices{0, 12}));
+  EXPECT_THROW(node->compute(), tg::NodeError);
+}
+
+TEST_F(NodesTest, ModelOutlierRemovalRejectsEmptyCoefficients) {
+  auto node = MakeNode("pcl.filter.model_outlier_removal");
+  node->setInPortData(0, MakeXyzData());
+  auto coefficients = std::make_shared<pcl::ModelCoefficients>();
+  node->setInPortData(
+      1, std::make_shared<pg::ModelCoefficientsData>(
+             coefficients, pcl::SACMODEL_PLANE));
+  EXPECT_THROW(node->compute(), tg::NodeError);
+}
+
+TEST_F(NodesTest, SamplingSurfaceNormalDefaultProducesOutput) {
+  auto cloud = std::make_shared<pcl::PointCloud<pcl::PointNormal>>();
+  for (int y = 0; y < 10; ++y) {
+    for (int x = 0; x < 10; ++x) {
+      pcl::PointNormal point{};
+      point.x = 0.01f * static_cast<float>(x);
+      point.y = 0.01f * static_cast<float>(y);
+      point.normal_z = 1.0f;
+      cloud->push_back(point);
+    }
+  }
+  const auto data = std::make_shared<pg::CloudData>(
+      cloud, pg::PointTypeRegistry::Instance().Find(pg::kPointTypeXyzNormal));
+
+  auto node = MakeNode("pcl.filter.sampling_surface_normal");
+  node->setInPortData(0, data);
+  node->compute();
+
+  const auto output =
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
+  ASSERT_NE(output, nullptr);
+  EXPECT_GT(output->as<pcl::PointNormal>()->size(), 0u);
+}
+
+TEST_F(NodesTest, ConditionalRemovalKeepsMatchingField) {
+  auto node = MakeNode("pcl.filter.conditional_removal");
+  ASSERT_TRUE(SetProp(*node, "field", 0));
+  ASSERT_TRUE(SetProp(*node, "op", 0));
+  ASSERT_TRUE(SetProp(*node, "value", 0.5));
+  node->setInPortData(0, MakeXyzData());
+  node->compute();
+
+  const auto output =
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
+  ASSERT_NE(output, nullptr);
+  EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 6u);
+}
+
+TEST_F(NodesTest, VoxelGridLabelDownsamplesLabelCloud) {
+  auto cloud = std::make_shared<pcl::PointCloud<pcl::PointXYZRGBL>>();
+  for (int i = 0; i < 12; ++i) {
+    pcl::PointXYZRGBL point;
+    point.x = static_cast<float>(i % 2);
+    point.y = static_cast<float>(i % 3);
+    point.z = static_cast<float>(i % 4);
+    point.label = static_cast<std::uint32_t>(i);
+    cloud->push_back(point);
+  }
+  const auto data = std::make_shared<pg::CloudData>(
+      cloud,
+      pg::PointTypeRegistry::Instance().Find(pg::kPointTypeXyzRgbL));
+
+  auto node = MakeNode("pcl.filter.voxel_grid_label");
+  ASSERT_TRUE(SetProp(*node, "leaf_x", 2.0));
+  ASSERT_TRUE(SetProp(*node, "leaf_y", 2.0));
+  ASSERT_TRUE(SetProp(*node, "leaf_z", 2.0));
+  node->setInPortData(0, data);
+  node->compute();
+
+  const auto output =
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
+  ASSERT_NE(output, nullptr);
+  EXPECT_GT(output->as<pcl::PointXYZRGBL>()->size(), 0u);
+  EXPECT_LT(output->as<pcl::PointXYZRGBL>()->size(), 12u);
 }
 
 TEST(TransformData, ExposesTypeAndMatrix) {
@@ -1000,13 +1090,12 @@ TEST_F(NodesTest, ComputeAndUpdateDataLogsCloudSummary) {
   tg::clearLogRecords();
   tg::SetLogConfig(tg::LogConfig{tg::LogLevel::Info, tg::kAllLogCategories});
 
-  pg::VoxelGridNode grid;
-  ASSERT_TRUE(SetProp(grid, "leaf_x", 2.0));
-  ASSERT_TRUE(SetProp(grid, "leaf_y", 2.0));
-  ASSERT_TRUE(SetProp(grid, "leaf_z", 2.0));
-  const auto input = MakeXyzData();
-  grid.setInPortData(0, input);
-  grid.computeAndUpdateData();
+  auto grid = MakeNode("pcl.filter.voxel_grid");
+  ASSERT_TRUE(SetProp(*grid, "leaf_x", 2.0));
+  ASSERT_TRUE(SetProp(*grid, "leaf_y", 2.0));
+  ASSERT_TRUE(SetProp(*grid, "leaf_z", 2.0));
+  grid->setInPortData(0, MakeXyzData());
+  grid->computeAndUpdateData();
 
   std::vector<tg::LogRecord> records;
   tg::copyLogRecordsSince(0, records);
@@ -1024,8 +1113,7 @@ TEST_F(NodesTest, ComputeAndUpdateDataLogsCloudSummary) {
 }
 
 TEST_F(NodesTest, IcpRecoversTranslation) {
-  const auto ids =
-      pg::AlgorithmRegistry::Instance().TypesFor("icp_point_to_point");
+  const auto ids = TypesOf("pcl.registration.icp_point_to_point");
   ASSERT_EQ(ids.size(), 3u);
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyz), ids.end());
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyzi), ids.end());
@@ -1052,21 +1140,21 @@ TEST_F(NodesTest, IcpRecoversTranslation) {
   const auto source = MakeCloudData(source_cloud);
   const auto target = MakeCloudData(target_cloud);
 
-  pg::IcpPointToPointNode node;
-  ASSERT_TRUE(SetProp(node, "max_correspondence_distance", 1.0));
-  ASSERT_TRUE(SetProp(node, "max_iterations", 50));
-  node.setInPortData(0, source);
-  node.setInPortData(1, target);
-  node.compute();
+  auto node = MakeNode("pcl.registration.icp_point_to_point");
+  ASSERT_TRUE(SetProp(*node, "max_correspondence_distance", 1.0));
+  ASSERT_TRUE(SetProp(*node, "max_iterations", 50));
+  node->setInPortData(0, source);
+  node->setInPortData(1, target);
+  node->compute();
 
   const auto aligned =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(aligned, nullptr);
   EXPECT_EQ(aligned->type().id, pg::kPointTypeXyz);
   EXPECT_EQ(aligned->as<pcl::PointXYZ>()->size(), 9u);
 
   const auto transform =
-      std::dynamic_pointer_cast<pg::TransformData>(node.getOutPortData(1));
+      std::dynamic_pointer_cast<pg::TransformData>(node->getOutPortData(1));
   ASSERT_NE(transform, nullptr);
   EXPECT_NEAR(transform->matrix()(0, 3), 0.05, 0.02);
   EXPECT_NEAR(transform->matrix()(1, 3), 0.02, 0.02);
@@ -1075,20 +1163,20 @@ TEST_F(NodesTest, IcpRecoversTranslation) {
 TEST_F(NodesTest, IcpValidatesInputs) {
   const auto source = MakeXyzData();
 
-  pg::IcpPointToPointNode node;
-  node.setInPortData(0, source);
-  EXPECT_THROW(node.compute(), tg::NodeError);
+  auto node = MakeNode("pcl.registration.icp_point_to_point");
+  node->setInPortData(0, source);
+  EXPECT_THROW(node->compute(), tg::NodeError);
 
   auto xyzi_cloud = std::make_shared<pcl::PointCloud<pcl::PointXYZI>>();
   xyzi_cloud->push_back(pcl::PointXYZI{0.0f, 0.0f, 0.0f, 1.0f});
   const auto xyzi_target = std::make_shared<pg::CloudData>(
       xyzi_cloud, pg::PointTypeRegistry::Instance().Find(pg::kPointTypeXyzi));
-  node.setInPortData(1, xyzi_target);
-  EXPECT_THROW(node.compute(), tg::NodeError);
+  node->setInPortData(1, xyzi_target);
+  EXPECT_THROW(node->compute(), tg::NodeError);
 }
 
 TEST_F(NodesTest, NdtRecoversTranslation) {
-  const auto ids = pg::AlgorithmRegistry::Instance().TypesFor("ndt");
+  const auto ids = TypesOf("pcl.registration.ndt");
   ASSERT_EQ(ids.size(), 3u);
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyz), ids.end());
   EXPECT_NE(std::find(ids.begin(), ids.end(), pg::kPointTypeXyzi), ids.end());
@@ -1109,19 +1197,16 @@ TEST_F(NodesTest, NdtRecoversTranslation) {
     point.x += 1.0f;
   }
 
-  const auto source = MakeCloudData(source_cloud);
-  const auto target = MakeCloudData(target_cloud);
-
-  pg::NdtNode node;
-  ASSERT_TRUE(SetProp(node, "resolution", 1.0));
-  ASSERT_TRUE(SetProp(node, "step_size", 0.1));
-  ASSERT_TRUE(SetProp(node, "max_iterations", 30));
-  node.setInPortData(0, source);
-  node.setInPortData(1, target);
-  node.compute();
+  auto node = MakeNode("pcl.registration.ndt");
+  ASSERT_TRUE(SetProp(*node, "resolution", 1.0));
+  ASSERT_TRUE(SetProp(*node, "step_size", 0.1));
+  ASSERT_TRUE(SetProp(*node, "max_iterations", 30));
+  node->setInPortData(0, MakeCloudData(source_cloud));
+  node->setInPortData(1, MakeCloudData(target_cloud));
+  node->compute();
 
   const auto transform =
-      std::dynamic_pointer_cast<pg::TransformData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::TransformData>(node->getOutPortData(0));
   ASSERT_NE(transform, nullptr);
   EXPECT_NEAR(transform->matrix()(0, 3), 1.0, 0.25);
 }
@@ -1134,13 +1219,13 @@ TEST_F(NodesTest, TransformPointCloudAppliesMatrix) {
   matrix(2, 3) = 3.0f;
   const auto transform = std::make_shared<pg::TransformData>(matrix);
 
-  pg::TransformPointCloudNode node;
-  node.setInPortData(0, cloud);
-  node.setInPortData(1, transform);
-  node.compute();
+  auto node = MakeNode("pcl.tool.transform_point_cloud");
+  node->setInPortData(0, cloud);
+  node->setInPortData(1, transform);
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
   ASSERT_EQ(output->as<pcl::PointXYZ>()->size(), 12u);
@@ -1150,9 +1235,9 @@ TEST_F(NodesTest, TransformPointCloudAppliesMatrix) {
 }
 
 TEST_F(NodesTest, TransformPointCloudValidatesTransform) {
-  pg::TransformPointCloudNode node;
-  node.setInPortData(0, MakeXyzData());
-  EXPECT_THROW(node.compute(), tg::NodeError);
+  auto node = MakeNode("pcl.tool.transform_point_cloud");
+  node->setInPortData(0, MakeXyzData());
+  EXPECT_THROW(node->compute(), tg::NodeError);
 }
 
 TEST(DoubleData, ExposesTypeAndValue) {
@@ -1164,15 +1249,13 @@ TEST(DoubleData, ExposesTypeAndValue) {
 }
 
 TEST_F(NodesTest, ConcatenateFieldsAddsNormals) {
-  pg::ConcatenateFieldsNode node;
-  const auto cloud = MakeXyzData();
-  const auto normals = MakeNormalData(12);
-  node.setInPortData(0, cloud);
-  node.setInPortData(1, normals);
-  node.compute();
+  auto node = MakeNode("pcl.io.concatenate_fields");
+  node->setInPortData(0, MakeXyzData());
+  node->setInPortData(1, MakeNormalData(12));
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyzNormal);
   ASSERT_EQ(output->as<pcl::PointNormal>()->size(), 12u);
@@ -1187,29 +1270,27 @@ TEST_F(NodesTest, ConcatenateFieldsAddsNormals) {
   const auto xyzi_data = std::make_shared<pg::CloudData>(
       xyzi_cloud, pg::PointTypeRegistry::Instance().Find(
                       pg::kPointTypeXyzi));
-  pg::ConcatenateFieldsNode xyzi_node;
-  ASSERT_TRUE(SetProp(
-      xyzi_node, "point_type",
-      AlgorithmTypeIndex("concatenate_fields", pg::kPointTypeXyzi)));
-  xyzi_node.setInPortData(0, xyzi_data);
-  xyzi_node.setInPortData(1, normals);
-  xyzi_node.compute();
+  auto xyzi_node = MakeNode("pcl.io.concatenate_fields");
+  ASSERT_TRUE(SetProp(*xyzi_node, "point_type",
+                      TypeIndex("pcl.io.concatenate_fields",
+                                pg::kPointTypeXyzi)));
+  xyzi_node->setInPortData(0, xyzi_data);
+  xyzi_node->setInPortData(1, MakeNormalData(12));
+  xyzi_node->compute();
   const auto xyzi_output =
-      std::dynamic_pointer_cast<pg::CloudData>(xyzi_node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(xyzi_node->getOutPortData(0));
   ASSERT_NE(xyzi_output, nullptr);
   EXPECT_EQ(xyzi_output->type().id, pg::kPointTypeXyziNormal);
 }
 
 TEST_F(NodesTest, MergeConcatenatesSameType) {
-  pg::PointCloudMergeNode node;
-  const auto first = MakeXyzData();
-  const auto second = MakeXyzData();
-  node.setInPortData(0, first);
-  node.setInPortData(1, second);
-  node.compute();
+  auto node = MakeNode("pcl.io.merge");
+  node->setInPortData(0, MakeXyzData());
+  node->setInPortData(1, MakeXyzData());
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
   EXPECT_EQ(output->as<pcl::PointXYZ>()->size(), 24u);
@@ -1222,11 +1303,10 @@ TEST_F(NodesTest, MergeRejectsDifferentTypes) {
       xyzi_cloud, pg::PointTypeRegistry::Instance().Find(
                       pg::kPointTypeXyzi));
 
-  pg::PointCloudMergeNode node;
-  const auto first = MakeXyzData();
-  node.setInPortData(0, first);
-  node.setInPortData(1, xyzi_data);
-  EXPECT_THROW(node.compute(), tg::NodeError);
+  auto node = MakeNode("pcl.io.merge");
+  node->setInPortData(0, MakeXyzData());
+  node->setInPortData(1, xyzi_data);
+  EXPECT_THROW(node->compute(), tg::NodeError);
 }
 
 TEST_F(NodesTest, CalcModelResoEstimatesSpacing) {
@@ -1237,21 +1317,20 @@ TEST_F(NodesTest, CalcModelResoEstimatesSpacing) {
                                      0.1f * static_cast<float>(y), 0.0f});
     }
   }
-  const auto input = MakeCloudData(cloud);
 
-  pg::CalcModelResoNode node;
-  ASSERT_TRUE(SetProp(node, "k", 10));
-  node.setInPortData(0, input);
-  node.compute();
+  auto node = MakeNode("pcl.tool.calc_model_reso");
+  ASSERT_TRUE(SetProp(*node, "k", 10));
+  node->setInPortData(0, MakeCloudData(cloud));
+  node->compute();
 
   const auto value =
-      std::dynamic_pointer_cast<pg::DoubleData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::DoubleData>(node->getOutPortData(0));
   ASSERT_NE(value, nullptr);
   EXPECT_EQ(value->type().id, "double");
   EXPECT_NEAR(value->value(), 0.1, 0.02);
 
-  pg::CalcModelResoNode empty;
-  EXPECT_THROW(empty.compute(), tg::NodeError);
+  auto empty = MakeNode("pcl.tool.calc_model_reso");
+  EXPECT_THROW(empty->compute(), tg::NodeError);
 }
 
 TEST_F(NodesTest, CalcModelResoAveragesUnevenSpacing) {
@@ -1260,8 +1339,6 @@ TEST_F(NodesTest, CalcModelResoAveragesUnevenSpacing) {
   constexpr int kSearchNeighbors = 2;
   constexpr int kDuplicateGroupSize = kSearchNeighbors;
   constexpr int kGapCount = 2;
-  // Farther than either spacing, so the neighbor search stays inside each
-  // pair and inside the duplicate group.
   constexpr float kClusterOffset = 10.0f;
   constexpr double kMeanTolerance = 1.0e-4;
 
@@ -1274,15 +1351,14 @@ TEST_F(NodesTest, CalcModelResoAveragesUnevenSpacing) {
   for (int copy = 0; copy < kDuplicateGroupSize; ++copy) {
     cloud->push_back(duplicate);
   }
-  const auto input = MakeCloudData(cloud);
 
-  pg::CalcModelResoNode node;
-  ASSERT_TRUE(SetProp(node, "k", kSearchNeighbors));
-  node.setInPortData(0, input);
-  node.compute();
+  auto node = MakeNode("pcl.tool.calc_model_reso");
+  ASSERT_TRUE(SetProp(*node, "k", kSearchNeighbors));
+  node->setInPortData(0, MakeCloudData(cloud));
+  node->compute();
 
   const auto value =
-      std::dynamic_pointer_cast<pg::DoubleData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::DoubleData>(node->getOutPortData(0));
   ASSERT_NE(value, nullptr);
   const double expected_mean =
       (static_cast<double>(kNearSpacing) + static_cast<double>(kFarSpacing)) /
@@ -1293,31 +1369,29 @@ TEST_F(NodesTest, CalcModelResoAveragesUnevenSpacing) {
 TEST_F(NodesTest, SacIaAlignsPointClouds) {
   const auto source = MakeXyzData();
   const auto target = MakeXyzData();
-  const auto source_features = MakeFpfhData(12);
-  const auto target_features = MakeFpfhData(12);
 
-  pg::SacIaNode node;
-  ASSERT_TRUE(SetProp(node, "max_iterations", 3));
-  node.setInPortData(0, source);
-  node.setInPortData(1, source_features);
-  node.setInPortData(2, target);
-  node.setInPortData(3, target_features);
-  node.compute();
+  auto node = MakeNode("pcl.registration.sac_ia");
+  ASSERT_TRUE(SetProp(*node, "max_iterations", 3));
+  node->setInPortData(0, source);
+  node->setInPortData(1, MakeFpfhData(12));
+  node->setInPortData(2, target);
+  node->setInPortData(3, MakeFpfhData(12));
+  node->compute();
 
   const auto aligned =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   const auto transform =
-      std::dynamic_pointer_cast<pg::TransformData>(node.getOutPortData(1));
+      std::dynamic_pointer_cast<pg::TransformData>(node->getOutPortData(1));
   ASSERT_NE(aligned, nullptr);
   ASSERT_NE(transform, nullptr);
   EXPECT_EQ(aligned->type().id, pg::kPointTypeXyz);
   EXPECT_EQ(aligned->as<pcl::PointXYZ>()->size(), 12u);
   EXPECT_TRUE(transform->matrix().allFinite());
 
-  pg::SacIaNode missing;
-  missing.setInPortData(0, source);
-  missing.setInPortData(2, target);
-  EXPECT_THROW(missing.compute(), tg::NodeError);
+  auto missing = MakeNode("pcl.registration.sac_ia");
+  missing->setInPortData(0, source);
+  missing->setInPortData(2, target);
+  EXPECT_THROW(missing->compute(), tg::NodeError);
 }
 
 TEST_F(NodesTest, SiftKeypointFindsPoints) {
@@ -1337,12 +1411,12 @@ TEST_F(NodesTest, SiftKeypointFindsPoints) {
   const auto input = std::make_shared<pg::CloudData>(
       cloud, pg::PointTypeRegistry::Instance().Find(pg::kPointTypeXyzi));
 
-  pg::SiftKeypointNode node;
-  node.setInPortData(0, input);
-  node.compute();
+  auto node = MakeNode("pcl.keypoints.sift");
+  node->setInPortData(0, input);
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
   EXPECT_LE(output->as<pcl::PointXYZ>()->size(), cloud->size());
@@ -1359,18 +1433,17 @@ TEST_F(NodesTest, IssKeypointFindsPoints) {
       }
     }
   }
-  const auto input = MakeCloudData(cloud);
 
-  pg::IssKeypoint3DNode node;
-  ASSERT_TRUE(SetProp(node, "salient_radius", 0.08));
-  ASSERT_TRUE(SetProp(node, "non_max_radius", 0.04));
-  ASSERT_TRUE(SetProp(node, "normal_radius", 0.08));
-  ASSERT_TRUE(SetProp(node, "border_radius", 0.04));
-  node.setInPortData(0, input);
-  node.compute();
+  auto node = MakeNode("pcl.keypoints.iss_3d");
+  ASSERT_TRUE(SetProp(*node, "salient_radius", 0.08));
+  ASSERT_TRUE(SetProp(*node, "non_max_radius", 0.04));
+  ASSERT_TRUE(SetProp(*node, "normal_radius", 0.08));
+  ASSERT_TRUE(SetProp(*node, "border_radius", 0.04));
+  node->setInPortData(0, MakeCloudData(cloud));
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
   EXPECT_LE(output->as<pcl::PointXYZ>()->size(), cloud->size());
@@ -1388,21 +1461,21 @@ TEST_F(NodesTest, HarrisKeypointNeedsNormals) {
   const auto input = MakeCloudData(cloud);
   const auto normals = MakeNormalData(cloud->size());
 
-  pg::HarrisKeypoint3DNode node;
-  ASSERT_TRUE(SetProp(node, "non_max_suppression", false));
-  node.setInPortData(0, input);
-  node.setInPortData(1, normals);
-  node.compute();
+  auto node = MakeNode("pcl.keypoints.harris_3d");
+  ASSERT_TRUE(SetProp(*node, "non_max_suppression", false));
+  node->setInPortData(0, input);
+  node->setInPortData(1, normals);
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyzi);
   EXPECT_LE(output->as<pcl::PointXYZI>()->size(), cloud->size());
 
-  pg::HarrisKeypoint3DNode missing;
-  missing.setInPortData(0, input);
-  EXPECT_THROW(missing.compute(), tg::NodeError);
+  auto missing = MakeNode("pcl.keypoints.harris_3d");
+  missing->setInPortData(0, input);
+  EXPECT_THROW(missing->compute(), tg::NodeError);
 }
 
 TEST_F(NodesTest, NormalSpaceSamplingNeedsMatchingNormals) {
@@ -1415,27 +1488,26 @@ TEST_F(NodesTest, NormalSpaceSamplingNeedsMatchingNormals) {
   const auto input = MakeCloudData(cloud);
   const auto normals = MakeNormalData(cloud->size());
 
-  pg::NormalSpaceSamplingNode node;
-  ASSERT_TRUE(SetProp(node, "sample", 32));
-  ASSERT_TRUE(SetProp(node, "bins_x", 4));
-  ASSERT_TRUE(SetProp(node, "bins_y", 4));
-  ASSERT_TRUE(SetProp(node, "bins_z", 4));
-  node.setInPortData(0, input);
-  node.setInPortData(1, normals);
-  node.compute();
+  auto node = MakeNode("pcl.filter.normal_space_sampling");
+  ASSERT_TRUE(SetProp(*node, "sample", 32));
+  ASSERT_TRUE(SetProp(*node, "bins_x", 4));
+  ASSERT_TRUE(SetProp(*node, "bins_y", 4));
+  ASSERT_TRUE(SetProp(*node, "bins_z", 4));
+  node->setInPortData(0, input);
+  node->setInPortData(1, normals);
+  node->compute();
 
   const auto output =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   ASSERT_NE(output, nullptr);
   EXPECT_EQ(output->type().id, pg::kPointTypeXyz);
   EXPECT_LE(output->as<pcl::PointXYZ>()->size(), 32u);
   EXPECT_GT(output->as<pcl::PointXYZ>()->size(), 0u);
 
-  const auto wrong_normals = MakeNormalData(cloud->size() - 1);
-  pg::NormalSpaceSamplingNode bad;
-  bad.setInPortData(0, input);
-  bad.setInPortData(1, wrong_normals);
-  EXPECT_THROW(bad.compute(), tg::NodeError);
+  auto bad = MakeNode("pcl.filter.normal_space_sampling");
+  bad->setInPortData(0, input);
+  bad->setInPortData(1, MakeNormalData(cloud->size() - 1));
+  EXPECT_THROW(bad->compute(), tg::NodeError);
 }
 
 TEST_F(NodesTest, FpcsAlignsSmallCloud) {
@@ -1450,31 +1522,31 @@ TEST_F(NodesTest, FpcsAlignsSmallCloud) {
   const auto source = MakeCloudData(cloud);
   const auto target = MakeCloudData(cloud);
 
-  pg::FpcsNode node;
-  ASSERT_TRUE(SetProp(node, "ransac_iterations", 10));
-  ASSERT_TRUE(SetProp(node, "max_runtime", 1));
-  node.setInPortData(0, source);
-  node.setInPortData(1, target);
-  node.compute();
+  auto node = MakeNode("pcl.registration.fpcs");
+  ASSERT_TRUE(SetProp(*node, "ransac_iterations", 10));
+  ASSERT_TRUE(SetProp(*node, "max_runtime", 1));
+  node->setInPortData(0, source);
+  node->setInPortData(1, target);
+  node->compute();
 
   const auto aligned =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   const auto transform =
-      std::dynamic_pointer_cast<pg::TransformData>(node.getOutPortData(1));
+      std::dynamic_pointer_cast<pg::TransformData>(node->getOutPortData(1));
   ASSERT_NE(aligned, nullptr);
   ASSERT_NE(transform, nullptr);
   EXPECT_EQ(aligned->type().id, pg::kPointTypeXyz);
   EXPECT_TRUE(transform->matrix().allFinite());
 
-  pg::FpcsNode missing;
-  missing.setInPortData(0, source);
-  EXPECT_THROW(missing.compute(), tg::NodeError);
+  auto missing = MakeNode("pcl.registration.fpcs");
+  missing->setInPortData(0, source);
+  EXPECT_THROW(missing->compute(), tg::NodeError);
 
-  pg::FpcsNode missing_normals;
-  ASSERT_TRUE(SetProp(missing_normals, "use_normals", true));
-  missing_normals.setInPortData(0, source);
-  missing_normals.setInPortData(1, target);
-  EXPECT_THROW(missing_normals.compute(), tg::NodeError);
+  auto missing_normals = MakeNode("pcl.registration.fpcs");
+  ASSERT_TRUE(SetProp(*missing_normals, "use_normals", true));
+  missing_normals->setInPortData(0, source);
+  missing_normals->setInPortData(1, target);
+  EXPECT_THROW(missing_normals->compute(), tg::NodeError);
 }
 
 TEST_F(NodesTest, IcpPointToPlaneAlignsPointNormals) {
@@ -1499,17 +1571,17 @@ TEST_F(NodesTest, IcpPointToPlaneAlignsPointNormals) {
       cloud,
       pg::PointTypeRegistry::Instance().Find(pg::kPointTypeXyzNormal));
 
-  pg::IcpPointToPlaneNode node;
-  ASSERT_TRUE(SetProp(node, "max_iterations", 5));
-  ASSERT_TRUE(SetProp(node, "max_correspondence_distance", 0.2));
-  node.setInPortData(0, input);
-  node.setInPortData(1, input);
-  node.compute();
+  auto node = MakeNode("pcl.registration.icp_point_to_plane");
+  ASSERT_TRUE(SetProp(*node, "max_iterations", 5));
+  ASSERT_TRUE(SetProp(*node, "max_correspondence_distance", 0.2));
+  node->setInPortData(0, input);
+  node->setInPortData(1, input);
+  node->compute();
 
   const auto aligned =
-      std::dynamic_pointer_cast<pg::CloudData>(node.getOutPortData(0));
+      std::dynamic_pointer_cast<pg::CloudData>(node->getOutPortData(0));
   const auto transform =
-      std::dynamic_pointer_cast<pg::TransformData>(node.getOutPortData(1));
+      std::dynamic_pointer_cast<pg::TransformData>(node->getOutPortData(1));
   ASSERT_NE(aligned, nullptr);
   ASSERT_NE(transform, nullptr);
   EXPECT_EQ(aligned->type().id, pg::kPointTypeXyzNormal);
@@ -1532,8 +1604,14 @@ TEST_F(NodesTest, RegistersNodeTypes) {
   EXPECT_TRUE(controller.hasNodeType("pcl.filter.approximate_voxel_grid"));
   EXPECT_TRUE(controller.hasNodeType("pcl.filter.uniform_sampling"));
   EXPECT_TRUE(controller.hasNodeType("pcl.filter.remove_nan"));
-  EXPECT_TRUE(controller.hasNodeType("pcl.filter.bilateral_filter"));
+  EXPECT_TRUE(controller.hasNodeType("pcl.filter.farthest_point_sampling"));
+  EXPECT_TRUE(controller.hasNodeType("pcl.filter.grid_minimum"));
+  EXPECT_TRUE(controller.hasNodeType("pcl.filter.local_maximum"));
+  EXPECT_TRUE(controller.hasNodeType("pcl.filter.random_sample"));
+  EXPECT_TRUE(controller.hasNodeType("pcl.filter.statistical_outlier_removal"));
   EXPECT_TRUE(controller.hasNodeType("pcl.filter.fast_bilateral_filter"));
+  EXPECT_TRUE(controller.hasNodeType("pcl.filter.bilateral_filter"));
+  EXPECT_TRUE(controller.hasNodeType("pcl.filter.fast_bilateral_filter_omp"));
   EXPECT_TRUE(controller.hasNodeType("pcl.filter.shadow_points"));
   EXPECT_TRUE(controller.hasNodeType("pcl.filter.covariance_sampling"));
   EXPECT_TRUE(controller.hasNodeType("pcl.features.normal_estimation"));
@@ -1544,7 +1622,6 @@ TEST_F(NodesTest, RegistersNodeTypes) {
   EXPECT_TRUE(controller.hasNodeType("pcl.registration.sac_ia"));
   EXPECT_TRUE(controller.hasNodeType("pcl.tool.transform_point_cloud"));
   EXPECT_TRUE(controller.hasNodeType("pcl.tool.calc_model_reso"));
-
   EXPECT_TRUE(controller.hasNodeType("pcl.keypoints.sift"));
   EXPECT_TRUE(controller.hasNodeType("pcl.keypoints.iss_3d"));
   EXPECT_TRUE(controller.hasNodeType("pcl.keypoints.harris_3d"));
@@ -1557,91 +1634,63 @@ TEST_F(NodesTest, RegistersNodeTypes) {
   EXPECT_EQ(CategoryOf(controller, "pcl.io.concatenate_fields"),
             pg::kCategoryIo);
   EXPECT_EQ(CategoryOf(controller, "pcl.io.merge"), pg::kCategoryIo);
-
   EXPECT_EQ(CategoryOf(controller, "pcl.filter.voxel_grid"),
-            pg::kCategoryFilterSampling);
-  EXPECT_EQ(CategoryOf(controller, "pcl.filter.approximate_voxel_grid"),
-            pg::kCategoryFilterSampling);
-  EXPECT_EQ(CategoryOf(controller, "pcl.filter.uniform_sampling"),
-            pg::kCategoryFilterSampling);
-  EXPECT_EQ(CategoryOf(controller, "pcl.filter.covariance_sampling"),
-            pg::kCategoryFilterSampling);
-
-  EXPECT_EQ(CategoryOf(controller, "pcl.filter.median_filter"),
-            pg::kCategoryFilterDenoising);
-  EXPECT_EQ(CategoryOf(controller, "pcl.filter.radius_outlier_removal"),
-            pg::kCategoryFilterDenoising);
-  EXPECT_EQ(CategoryOf(controller, "pcl.filter.bilateral_filter"),
-            pg::kCategoryFilterDenoising);
-  EXPECT_EQ(CategoryOf(controller, "pcl.filter.fast_bilateral_filter"),
-            pg::kCategoryFilterDenoising);
-  EXPECT_EQ(CategoryOf(controller, "pcl.filter.shadow_points"),
-            pg::kCategoryFilterDenoising);
-
+            pg::kCategoryFilters);
   EXPECT_EQ(CategoryOf(controller, "pcl.filter.passthrough"),
-            pg::kCategoryFilterRoi);
-  EXPECT_EQ(CategoryOf(controller, "pcl.filter.crop_box"),
-            pg::kCategoryFilterRoi);
-
-  EXPECT_EQ(CategoryOf(controller, "pcl.filter.remove_nan"),
-            pg::kCategoryFilterTool);
-
+            pg::kCategoryFilters);
   EXPECT_EQ(CategoryOf(controller, "pcl.features.normal_estimation"),
             pg::kCategoryFeatures);
-  EXPECT_EQ(CategoryOf(controller, "pcl.features.fpfh"),
-            pg::kCategoryFeatures);
-
-  EXPECT_EQ(CategoryOf(controller, "pcl.registration.icp_point_to_point"),
-            pg::kCategoryRegistration);
-  EXPECT_EQ(CategoryOf(controller, "pcl.registration.ndt"),
-            pg::kCategoryRegistration);
-  EXPECT_EQ(CategoryOf(controller, "pcl.registration.sac_ia"),
-            pg::kCategoryRegistration);
-
-  EXPECT_EQ(CategoryOf(controller, "pcl.tool.convert"), pg::kCategoryTool);
-  EXPECT_EQ(CategoryOf(controller, "pcl.tool.transform_point_cloud"),
-            pg::kCategoryTool);
-  EXPECT_EQ(CategoryOf(controller, "pcl.tool.calc_model_reso"),
-            pg::kCategoryTool);
-
   EXPECT_EQ(CategoryOf(controller, "pcl.keypoints.sift"),
             pg::kCategoryKeypoints);
-  EXPECT_EQ(CategoryOf(controller, "pcl.keypoints.iss_3d"),
-            pg::kCategoryKeypoints);
-  EXPECT_EQ(CategoryOf(controller, "pcl.keypoints.harris_3d"),
-            pg::kCategoryKeypoints);
-  EXPECT_EQ(CategoryOf(controller, "pcl.filter.normal_space_sampling"),
-            pg::kCategoryFilterSampling);
-  EXPECT_EQ(CategoryOf(controller, "pcl.registration.fpcs"),
+  EXPECT_EQ(CategoryOf(controller, "pcl.registration.ndt"),
             pg::kCategoryRegistration);
-  EXPECT_EQ(CategoryOf(controller, "pcl.registration.icp_point_to_plane"),
-            pg::kCategoryRegistration);
+  EXPECT_EQ(CategoryOf(controller, "pcl.tool.convert"), pg::kCategoryTool);
 
   for (const auto& type : controller.nodeTypes()) {
-    EXPECT_NE(type.category, "3D/Filter") << type.type_id;
+    EXPECT_FALSE(type.caption.empty()) << type.type_id;
+    EXPECT_FALSE(type.category.empty()) << type.type_id;
+    EXPECT_FALSE(type.text.category_zh.empty()) << type.type_id;
+    EXPECT_FALSE(type.text.description_en.empty()) << type.type_id;
+    EXPECT_FALSE(type.text.description_zh.empty()) << type.type_id;
   }
+}
+
+TEST_F(NodesTest, NodeDescriptionsAreUtf8) {
+  tg::Controller controller;
+  pg::RegisterPclNodes(controller);
+  bool found_reader = false;
+  for (const auto& type : controller.nodeTypes()) {
+    EXPECT_FALSE(type.text.description_zh.empty()) << type.type_id;
+    if (type.type_id == "pcl.io.reader") {
+      found_reader = true;
+      EXPECT_EQ(type.text.description_zh.rfind(u8"\u8bfb\u53d6", 0), 0u)
+          << type.text.description_zh;
+    }
+  }
+  EXPECT_TRUE(found_reader);
 }
 
 TEST_F(NodesTest, StrictTypeMatchingRejectsMismatchedEdge) {
   const auto path = dir_ / "cloud.pcd";
   ASSERT_TRUE(WriteXyzPcd(path));
 
-  auto reader = std::make_shared<pg::PointCloudReaderNode>();
+  auto reader = MakeNode("pcl.io.reader");
   ASSERT_TRUE(SetProp(*reader, "path", path.string()));
   reader->refreshPortTypes();
 
-  auto grid = std::make_shared<pg::VoxelGridNode>();
-  ASSERT_TRUE(SetProp(*grid, "point_type", 3));
+  auto grid = MakeNode("pcl.filter.voxel_grid");
+  ASSERT_TRUE(SetProp(*grid, "point_type",
+                      TypeIndex("pcl.filter.voxel_grid",
+                                pg::kPointTypeXyzRgba)));
 
   tg::Graph graph("strict");
   graph.addNode(reader);
   graph.addNode(grid);
-  EXPECT_FALSE(graph.connect<pg::CloudData>(reader->outport.cloud,
-                                            grid->inport.cloud));
+  EXPECT_FALSE(graph.connect(reader->outputPort(0), grid->inputPort(0)));
 
-  ASSERT_TRUE(SetProp(*grid, "point_type", 0));
-  EXPECT_TRUE(graph.connect<pg::CloudData>(reader->outport.cloud,
-                                           grid->inport.cloud));
+  ASSERT_TRUE(SetProp(*grid, "point_type",
+                      TypeIndex("pcl.filter.voxel_grid", pg::kPointTypeXyz)));
+  EXPECT_TRUE(graph.connect(reader->outputPort(0), grid->inputPort(0)));
 }
 
 TEST_F(NodesTest, RunsReaderGridWriterGraph) {
@@ -1649,16 +1698,16 @@ TEST_F(NodesTest, RunsReaderGridWriterGraph) {
   const auto output_path = dir_ / "out_graph.pcd";
   ASSERT_TRUE(WriteXyzPcd(input_path));
 
-  auto reader = std::make_shared<pg::PointCloudReaderNode>();
+  auto reader = MakeNode("pcl.io.reader");
   ASSERT_TRUE(SetProp(*reader, "path", input_path.string()));
   reader->refreshPortTypes();
 
-  auto grid = std::make_shared<pg::VoxelGridNode>();
+  auto grid = MakeNode("pcl.filter.voxel_grid");
   ASSERT_TRUE(SetProp(*grid, "leaf_x", 2.0));
   ASSERT_TRUE(SetProp(*grid, "leaf_y", 2.0));
   ASSERT_TRUE(SetProp(*grid, "leaf_z", 2.0));
 
-  auto writer = std::make_shared<pg::PointCloudWriterNode>();
+  auto writer = MakeNode("pcl.io.writer");
   ASSERT_TRUE(SetProp(*writer, "path", output_path.string()));
   ASSERT_TRUE(SetProp(*writer, "input_type", 0));
 
@@ -1667,13 +1716,71 @@ TEST_F(NodesTest, RunsReaderGridWriterGraph) {
   graph->addNode(reader);
   graph->addNode(grid);
   graph->addNode(writer);
-  ASSERT_TRUE(graph->connect<pg::CloudData>(reader->outport.cloud,
-                                            grid->inport.cloud));
-  ASSERT_TRUE(graph->connect<pg::CloudData>(grid->outport.cloud,
-                                            writer->inport.cloud));
+  ASSERT_TRUE(graph->connect(reader->outputPort(0), grid->inputPort(0)));
+  ASSERT_TRUE(graph->connect(grid->outputPort(0), writer->inputPort(0)));
 
   controller.run(*graph);
   EXPECT_TRUE(std::filesystem::exists(output_path));
+}
+
+TEST_F(NodesTest, LoadsDemoProject) {
+  const std::filesystem::path source_root = PCLGRAPH_SOURCE_DIR;
+  const std::filesystem::path source_project =
+      source_root / "examples" / "ui" / "projects" / "registration";
+  const std::filesystem::path project = dir_ / "registration";
+  std::error_code error;
+  std::filesystem::copy(source_project, project,
+                        std::filesystem::copy_options::recursive, error);
+  ASSERT_FALSE(error) << error.message();
+  ASSERT_TRUE(WriteXyzPcd(project / "source.pcd"));
+  ASSERT_TRUE(WriteXyzPcd(project / "target.pcd"));
+
+  tg::Controller controller;
+  pg::RegisterPclNodes(controller);
+  ASSERT_TRUE(controller.openProject(project));
+  ASSERT_EQ(controller.getGraphs().size(), 1u);
+  const auto& graph = controller.getGraphs().front();
+  EXPECT_EQ(graph->getNodes().size(), 16u);
+
+  std::size_t incoming_count = 0;
+  bool found_grid = false;
+  bool found_convert = false;
+  bool found_source_reader = false;
+  for (const auto& node : graph->getNodes()) {
+    incoming_count += node->incoming().size();
+    if (node->getName() == "Source Reader") {
+      found_source_reader = true;
+      EXPECT_EQ(node->remark(),
+                "Demo source cloud: chef.pcd normalized to a 1 m extent.");
+    }
+    if (node->typeId() == "pcl.filter.voxel_grid") {
+      found_grid = true;
+      const auto parts = node->getProperties();
+      const auto property = std::find_if(
+          parts.begin(), parts.end(),
+          [](const auto& item) { return item->name == "leaf_x"; });
+      ASSERT_NE(property, parts.end());
+      EXPECT_DOUBLE_EQ(std::get<double>((*property)->value), 0.02);
+    }
+    if (node->typeId() == "pcl.tool.convert") {
+      found_convert = true;
+      const auto parts = node->getProperties();
+      const auto input_type = std::find_if(
+          parts.begin(), parts.end(),
+          [](const auto& item) { return item->name == "input_type"; });
+      const auto output_type = std::find_if(
+          parts.begin(), parts.end(),
+          [](const auto& item) { return item->name == "output_type"; });
+      ASSERT_NE(input_type, parts.end());
+      ASSERT_NE(output_type, parts.end());
+      EXPECT_EQ(std::get<int>((*input_type)->value), 9);
+      EXPECT_EQ(std::get<int>((*output_type)->value), 18);
+    }
+  }
+  EXPECT_TRUE(found_grid);
+  EXPECT_TRUE(found_convert);
+  EXPECT_TRUE(found_source_reader);
+  EXPECT_EQ(incoming_count, 21u);
 }
 
 }  // namespace

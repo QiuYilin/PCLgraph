@@ -13,9 +13,11 @@
 
 #include <Eigen/Geometry>
 
-#include <cmath>
 #include <algorithm>
+#include <cctype>
+#include <cmath>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
 #include <string>
@@ -33,6 +35,15 @@ constexpr const char* kTargetPcdName = "target.pcd";
 constexpr const char* kAlignedPcdName = "aligned.pcd";
 constexpr const char* kSourceKeypointNodeName = "Source ISS3D";
 constexpr const char* kTargetKeypointNodeName = "Target ISS3D";
+constexpr const char* kAppConfigName = "pclgraph";
+constexpr int kSkipReturnCode = 77;
+constexpr const char* kProjectsDirName = "projects";
+constexpr const char* kRegistrationProjectDirName = "registration";
+constexpr const char* kPrepareFileName = "prepare.txt";
+constexpr const char* kPrepareRegistration = "registration";
+constexpr const char* kFilterTypePrefix = "pcl.filter.";
+constexpr const char* kReaderTypeId = "pcl.io.reader";
+constexpr const char* kWriterTypeId = "pcl.io.writer";
 
 constexpr float kDemoExtent = 1.0f;
 constexpr float kHalfSpan = 0.5f;
@@ -59,6 +70,91 @@ std::filesystem::path ExecutableDirectory(const char* argv0) {
     return std::filesystem::current_path(error);
   }
   return absolute.parent_path();
+}
+
+std::string ReadPrepareMode(const std::filesystem::path& project_root) {
+  std::ifstream input(project_root / kPrepareFileName);
+  std::string mode;
+  if (!std::getline(input, mode)) {
+    return {};
+  }
+  const auto first = mode.find_first_not_of(" \t\r\n");
+  if (first == std::string::npos) {
+    return {};
+  }
+  const auto last = mode.find_last_not_of(" \t\r\n");
+  return mode.substr(first, last - first + 1);
+}
+
+std::string FileName(const std::string& text) {
+  return std::filesystem::path(text).filename().string();
+}
+
+void PrintGraphConnections(const tg::Controller& project) {
+  for (const auto& graph : project.getGraphs()) {
+    if (graph == nullptr) {
+      continue;
+    }
+    std::size_t connections = 0;
+    for (const auto& node : graph->getNodes()) {
+      if (node != nullptr) {
+        connections += node->outgoing().size();
+      }
+    }
+    std::cout << "graph: " << graph->getName()
+              << " nodes=" << graph->getNodes().size()
+              << " connections=" << connections << '\n';
+  }
+}
+
+bool CheckConnections(const tg::Controller& project, std::string& error) {
+  error.clear();
+  for (const auto& graph : project.getGraphs()) {
+    if (graph == nullptr) {
+      continue;
+    }
+    for (const auto& node : graph->getNodes()) {
+      if (node == nullptr) {
+        continue;
+      }
+      if (node->typeId().rfind(kFilterTypePrefix, 0) == 0 &&
+          node->incoming().empty()) {
+        error = graph->getName() + " / " + node->getName() +
+                " has no incoming connection";
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+bool HasRegistrationCheck(const tg::Controller& project) {
+  bool has_target_reader = false;
+  bool has_aligned_writer = false;
+  for (const auto& graph : project.getGraphs()) {
+    if (graph == nullptr) {
+      continue;
+    }
+    for (const auto& node : graph->getNodes()) {
+      if (node == nullptr) {
+        continue;
+      }
+      const auto algorithm =
+          std::dynamic_pointer_cast<pg::PclAlgorithmNode>(node);
+      if (algorithm == nullptr) {
+        continue;
+      }
+      const std::string& type_id = node->typeId();
+      if (type_id == kReaderTypeId &&
+          FileName(algorithm->GetString("path")) == kTargetPcdName) {
+        has_target_reader = true;
+      } else if (type_id == kWriterTypeId &&
+                 FileName(algorithm->GetString("path")) == kAlignedPcdName) {
+        has_aligned_writer = true;
+      }
+    }
+  }
+  return has_target_reader && has_aligned_writer;
 }
 
 bool PrepareDemoData(const std::filesystem::path& demo_root,
@@ -244,71 +340,151 @@ void PrintComputedClouds(tg::Controller& project) {
   }
 }
 
+void PrintNodeOutputs(tg::Controller& project) {
+  for (const auto& graph : project.getGraphs()) {
+    if (graph == nullptr) {
+      continue;
+    }
+    for (const auto& node : graph->getNodes()) {
+      if (node == nullptr) {
+        continue;
+      }
+      for (unsigned int port = 0; port < node->outputPortCount(); ++port) {
+        const std::shared_ptr<tg::NodeData> data =
+            node->getOutPortData(port);
+        if (data == nullptr) {
+          continue;
+        }
+        std::cout << "output: " << graph->getName() << " / "
+                  << node->getName() << " / " << port << " "
+                  << data->debugSummary();
+        if (const auto value = std::dynamic_pointer_cast<pg::DoubleData>(data)) {
+          std::cout << " value=" << value->value();
+        }
+        std::cout << '\n';
+      }
+    }
+  }
+}
+
+bool RunRegistrationCheck(tg::Controller& project,
+                          const std::filesystem::path& project_root,
+                          std::string& prepare_error) {
+  const std::size_t source_keypoints =
+      CountCloudPoints(project, kSourceKeypointNodeName);
+  const std::size_t target_keypoints =
+      CountCloudPoints(project, kTargetKeypointNodeName);
+  std::cout << "keypoints: source=" << source_keypoints
+            << " target=" << target_keypoints << '\n';
+  if (source_keypoints < kMinimumKeypointCount ||
+      target_keypoints < kMinimumKeypointCount) {
+    std::cerr << "keypoint count below " << kMinimumKeypointCount
+              << "; tune ISS3D radii or use a denser PCL sample\n";
+    return false;
+  }
+
+  const std::filesystem::path output = project_root / kAlignedPcdName;
+  std::cout << "output: " << output.string()
+            << " (exists=" << std::filesystem::exists(output) << ")\n";
+  double mean_error = 0.0;
+  if (!EvaluateAlignment(output, project_root / kTargetPcdName, mean_error,
+                         prepare_error)) {
+    std::cerr << "alignment check failed: " << prepare_error << '\n';
+    return false;
+  }
+  std::cout << "alignment: mean_nearest_neighbor=" << mean_error
+            << " limit=" << kMaxMeanAlignmentError << '\n';
+  return mean_error <= kMaxMeanAlignmentError;
+}
+
+int RunCheck(tg::Controller& project,
+             const std::filesystem::path& project_root) {
+  std::cout << "project: " << project.projectName() << '\n';
+  PrintGraphConnections(project);
+  std::string connection_error;
+  if (!CheckConnections(project, connection_error)) {
+    std::cerr << "connection check failed: " << connection_error << '\n';
+    return 1;
+  }
+  for (const auto& graph : project.getGraphs()) {
+    if (graph == nullptr) {
+      continue;
+    }
+    if (const auto error = project.tryRun(*graph)) {
+      std::cerr << "run failed: " << *error << '\n';
+      return 1;
+    }
+  }
+  PrintNodeOutputs(project);
+  PrintComputedClouds(project);
+
+  std::string check_error;
+  if (HasRegistrationCheck(project) &&
+      !RunRegistrationCheck(project, project_root, check_error)) {
+    return 1;
+  }
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
   tg::Controller project;
   pg::RegisterPclNodes(project);
 
-  const bool check_mode = argc > 1 && std::string(argv[1]) == "--check";
   const char* argv0 = argc > 0 ? argv[0] : nullptr;
-  const std::filesystem::path demo_root =
-      ExecutableDirectory(argv0) / "demo-project";
+  std::filesystem::path project_root =
+      ExecutableDirectory(argv0) / kProjectsDirName /
+      kRegistrationProjectDirName;
+  bool check_mode = false;
+
+  for (int index = 1; index < argc; ++index) {
+    const std::string argument = argv[index];
+    if (argument == "--check") {
+      check_mode = true;
+    } else if (argument == "--project" && index + 1 < argc) {
+      project_root = argv[++index];
+    } else if (argument == "--help" || argument == "-h") {
+      std::cout << "usage: pclgraph-ui-example [--check] [--project <dir>]\n";
+      return 0;
+    } else {
+      std::cerr << "unknown argument: " << argument << '\n';
+      return 2;
+    }
+  }
+
+  const std::string prepare_mode = ReadPrepareMode(project_root);
+  if (check_mode && prepare_mode == kPrepareRegistration &&
+      !std::filesystem::exists(project_root / kChefPcdName)) {
+    std::cerr << "skip: missing " << (project_root / kChefPcdName) << '\n';
+    // CTest 用 SKIP_RETURN_CODE 把它标成 skipped，离线构建不算失败。
+    return kSkipReturnCode;
+  }
   std::string prepare_error;
-  const bool demo_ready = PrepareDemoData(demo_root, prepare_error);
-  if (!demo_ready) {
+  bool prepared = true;
+  if (prepare_mode == kPrepareRegistration) {
+    prepared = PrepareDemoData(project_root, prepare_error);
+  }
+  if (!prepared) {
     tg::logError("Demo data unavailable: {}", prepare_error);
     std::cerr << "Failed to prepare demo data: " << prepare_error << '\n';
+    std::cerr << "project opened without prepared inputs; graph runs will fail "
+                 "until inputs are generated\n";
     // GUI 模式继续启动工作台；--check 仍然失败。
     if (check_mode) {
       return 1;
     }
   }
-  if (!project.openProject(demo_root)) {
-    std::cerr << "Failed to open demo project: " << demo_root << '\n';
+  if (!project.openProject(project_root)) {
+    std::cerr << "Failed to open demo project: " << project_root << '\n';
     return 1;
   }
 
-  // --check：不开窗口，只验证 demo 工程能载入、跑通并对齐。
   if (check_mode) {
-    std::cout << "project: " << project.projectName() << '\n';
-    for (const auto& graph : project.getGraphs()) {
-      std::cout << "graph: " << graph->getName() << '\n';
-      if (const auto error = project.tryRun(*graph)) {
-        std::cerr << "run failed: " << *error << '\n';
-        return 1;
-      }
-    }
-    PrintComputedClouds(project);
-
-    const std::size_t source_keypoints =
-        CountCloudPoints(project, kSourceKeypointNodeName);
-    const std::size_t target_keypoints =
-        CountCloudPoints(project, kTargetKeypointNodeName);
-    std::cout << "keypoints: source=" << source_keypoints
-              << " target=" << target_keypoints << '\n';
-    if (source_keypoints < kMinimumKeypointCount ||
-        target_keypoints < kMinimumKeypointCount) {
-      std::cerr << "keypoint count below " << kMinimumKeypointCount
-                << "; tune ISS3D radii or use a denser PCL sample\n";
-      return 1;
-    }
-
-    const std::filesystem::path output = demo_root / kAlignedPcdName;
-    std::cout << "output: " << output.string()
-              << " (exists=" << std::filesystem::exists(output) << ")\n";
-    double mean_error = 0.0;
-    if (!EvaluateAlignment(output, demo_root / kTargetPcdName, mean_error,
-                           prepare_error)) {
-      std::cerr << "alignment check failed: " << prepare_error << '\n';
-      return 1;
-    }
-    std::cout << "alignment: mean_nearest_neighbor=" << mean_error
-              << " limit=" << kMaxMeanAlignmentError << '\n';
-    return mean_error <= kMaxMeanAlignmentError ? 0 : 1;
+    return RunCheck(project, project_root);
   }
 
-  Ui ui(project);
+  Ui ui(project, kAppConfigName);
   // 监视器注册进 Ui 后由 MonitorView 的 shared_ptr 持有，随 Ui 在 GL 上下文之前析构。
   auto point_cloud = std::make_shared<PointCloudPanel>();
   ui.AddMonitorView(point_cloud->MakeMonitorView());

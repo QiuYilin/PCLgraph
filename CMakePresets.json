@@ -1,0 +1,60 @@
+{
+  "version": 8,
+  "configurePresets": [
+    {
+      "name": "base",
+      "hidden": true,
+      "toolchainFile": "$env{USER_VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "cacheVariables": {
+        "VCPKG_MANIFEST_MODE": "OFF",
+        "PCLGRAPH_TASKGRAPH_UI": "imgui"
+      }
+    },
+    {
+      "name": "default",
+      "inherits": "base",
+      "displayName": "Default (auto-detected generator, vcpkg global)",
+      "description": "CMake 自行选择本机默认生成器；依赖取自 $env{USER_VCPKG_ROOT}/installed",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "architecture": "x64"
+    },
+    {
+      "name": "manifest",
+      "inherits": "base",
+      "displayName": "vcpkg manifest",
+      "description": "CMake 自行选择本机默认生成器；vcpkg 清单模式，依赖取自 .github/manifest",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
+      "architecture": "x64",
+      "cacheVariables": {
+        "VCPKG_MANIFEST_MODE": "ON",
+        "VCPKG_MANIFEST_DIR": "${sourceDir}/.github/manifest"
+      }
+    }
+  ],
+  "buildPresets": [
+    {
+      "name": "default-debug",
+      "displayName": "Default Debug",
+      "configurePreset": "default",
+      "configuration": "Debug"
+    },
+    {
+      "name": "default-release",
+      "displayName": "Default Release",
+      "configurePreset": "default",
+      "configuration": "Release"
+    },
+    {
+      "name": "manifest-debug",
+      "displayName": "Manifest Debug",
+      "configurePreset": "manifest",
+      "configuration": "Debug"
+    },
+    {
+      "name": "manifest-release",
+      "displayName": "Manifest Release",
+      "configurePreset": "manifest",
+      "configuration": "Release"
+    }
+  ]
+}
