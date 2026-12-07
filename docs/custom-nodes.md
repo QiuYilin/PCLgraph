@@ -2,7 +2,7 @@
 
 PCLgraph nodes are ordinary taskgraph nodes that consume and produce `pg::CloudData`. The public extension point is `pg::PclNodeBase` in `include/pclgraph/nodes/pcl_node_base.hpp`; the helpers `DataTypeOf()` and `Wrap()` keep the point-type descriptor attached to the data.
 
-PCLgraph does not install an SDK yet, so custom nodes are built in-tree: add the class to `include/pclgraph/nodes/nodes.hpp` and a source file under `src/nodes/`, or define it in your own target that links `pclgraph::Nodes`. `examples/custom-node/main.cpp` is a runnable version of the node below.
+PCLgraph does not install an SDK yet, so custom nodes are built in-tree: define the class in your own header/source and build it into a target that links `pclgraph::Nodes`. `nodes.hpp` no longer holds the built-in classes; those are generated descriptions consumed by `pg::PclAlgorithmNode`. `examples/core/custom-node/main.cpp` is a runnable version of the node below.
 
 ## Minimal node
 
@@ -145,10 +145,12 @@ Register built-in PCL nodes first, then any custom types:
 ```cpp
 tg::Controller project;
 pg::RegisterPclNodes(project);
-project.registerNodeType<TranslateCloudNode>("Translate", "3D/Tool");
+project.registerNodeType<TranslateCloudNode>("Translate", "3D/tool");
 ```
 
-`registerNodeType` takes the caption shown in the palette and the `3D/<group>` category used for grouping. The type id comes from the node's `kTypeId`.
+`registerNodeType` takes the caption shown in the palette and the `3D/<module>` category used for grouping. Built-in categories follow PCL's source directories (`io`, `filters`, `features`, `keypoints`, `registration`); custom types can use their own stable group. The type id comes from the node's `kTypeId`.
+
+Built-in nodes are declared in `tools/pcl_import/manifest/pcl_nodes.json` and generated into `include/pclgraph/nodes/generated_node_table.hpp` plus `src/nodes/generated/generated_node_table.cpp`. They use `pg::PclAlgorithmNode` with a descriptor (ports, properties, point-type rules, compute hook); `PclNodeBase` remains the extension point for hand-written custom nodes.
 
 ## Multiple point types
 
@@ -179,4 +181,4 @@ Then call `input->dispatch("my_algo", &params)` in `compute()`. `SupportedTypesF
 
 ## Testing
 
-Add a case to `tests/nodes_test.cpp`: construct the node, feed a `pg::CloudData` through `setInPortData()`, call `compute()`, and inspect `getOutPortData()`. Run `ctest --test-dir build -C Release --output-on-failure`; `examples/custom-node` is a runnable end-to-end check.
+Add a case to `tests/nodes_test.cpp`: construct the node, feed a `pg::CloudData` through `setInPortData()`, call `compute()`, and inspect `getOutPortData()`. Run `ctest --test-dir build -C Release --output-on-failure`; `examples/core/custom-node` is a runnable end-to-end check.

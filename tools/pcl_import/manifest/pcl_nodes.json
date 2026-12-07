@@ -1,0 +1,1307 @@
+{
+  "pcl_version": "1.15.1",
+  "nodes": [
+    {
+      "type_id": "pcl.io.reader",
+      "caption": "PointCloud Reader",
+      "module": "io",
+      "description_en": "Read a PCD or PLY point cloud. Auto infers the point type from the file header.",
+      "pcl": {"header": "pcl/io/pcd_io.h"},
+      "point_types": "all",
+      "inputs": [],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected_auto:point_type"}
+      ],
+      "properties": [
+        {"name": "path", "kind": "string", "default": "", "hints": {"editor": "file"}},
+        {"name": "point_type", "kind": "point_type_auto", "default": 0}
+      ],
+      "primary_point_type_property": "point_type",
+      "auto_path_property": "path",
+      "compute": "hook:reader"
+    },
+    {
+      "type_id": "pcl.io.writer",
+      "caption": "PointCloud Writer",
+      "module": "io",
+      "description_en": "Write an incoming point cloud to PCD or PLY.",
+      "pcl": {"header": "pcl/io/pcd_io.h"},
+      "point_types": "all",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected_all:input_type"}
+      ],
+      "outputs": [],
+      "properties": [
+        {"name": "path", "kind": "string", "default": "", "hints": {"editor": "file"}},
+        {"name": "format", "kind": "enum", "default": 0,
+         "hints": {"choices": ["PCD (ascii)", "PCD (binary)", "PLY"]}},
+        {"name": "input_type", "kind": "all_point_type", "default": 0}
+      ],
+      "primary_point_type_property": "input_type",
+      "compute": "hook:writer"
+    },
+    {
+      "type_id": "pcl.io.concatenate_fields",
+      "caption": "Concatenate Fields",
+      "module": "io",
+      "description_en": "Concatenate a point cloud with a Normal cloud.",
+      "pcl": {"header": "pcl/common/io.h"},
+      "point_types": ["xyz", "xyzi", "xyzrgb", "xyzl"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"},
+        {"id": "normals", "caption": "normals", "type": "fixed:normal"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "derived:normal_fields"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:concatenate_fields"
+    },
+    {
+      "type_id": "pcl.io.merge",
+      "caption": "Merge",
+      "module": "io",
+      "description_en": "Concatenate two point clouds of the same type.",
+      "pcl": {"header": "pcl/common/io.h"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "first", "caption": "first", "type": "selected:point_type"},
+        {"id": "second", "caption": "second", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:merge"
+    },
+    {
+      "type_id": "pcl.filter.voxel_grid",
+      "caption": "VoxelGrid",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/voxel_grid.h", "class": "pcl::VoxelGrid", "family": "filter"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "leaf_x", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 100.0, "step": 0.01, "decimals": 4},
+         "setter": {"method": "setLeafSize", "arg": 0, "cast": "float"}},
+        {"name": "leaf_y", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 100.0, "step": 0.01, "decimals": 4},
+         "setter": {"method": "setLeafSize", "arg": 1, "cast": "float"}},
+        {"name": "leaf_z", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 100.0, "step": 0.01, "decimals": 4},
+         "setter": {"method": "setLeafSize", "arg": 2, "cast": "float"}},
+        {"name": "min_points", "kind": "int", "default": 1,
+         "setter": {"method": "setMinimumPointsNumberPerVoxel", "arg": 0, "cast": "unsigned_clamp0"}},
+        {"name": "filter_field", "kind": "enum", "default": 0,
+         "hints": {"choices": ["x", "y", "z"]},
+         "setter": {"method": "setFilterFieldName", "arg": 0, "cast": "enum_string",
+                    "values": ["x", "y", "z"], "enabled_by": "limits_enabled"}},
+        {"name": "limits_enabled", "kind": "bool", "default": false},
+        {"name": "limit_min", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 4},
+         "setter": {"method": "setFilterLimits", "arg": 0, "cast": "double",
+                    "enabled_by": "limits_enabled"}},
+        {"name": "limit_max", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 4},
+         "setter": {"method": "setFilterLimits", "arg": 1, "cast": "double",
+                    "enabled_by": "limits_enabled"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.passthrough",
+      "caption": "PassThrough",
+      "module": "filters",
+      "legacy_name": true,
+      "pcl": {"header": "pcl/filters/passthrough.h", "class": "pcl::PassThrough", "family": "filter"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "field_name", "kind": "enum", "default": 2,
+         "hints": {"choices": ["x", "y", "z"]},
+         "setter": {"method": "setFilterFieldName", "arg": 0, "cast": "enum_string",
+                    "values": ["x", "y", "z"]}},
+        {"name": "limit_min", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 4},
+         "setter": {"method": "setFilterLimits", "arg": 0, "cast": "double"}},
+        {"name": "limit_max", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 4},
+         "setter": {"method": "setFilterLimits", "arg": 1, "cast": "double"}},
+        {"name": "negative", "kind": "bool", "default": false,
+         "setter": {"method": "setNegative", "arg": 0, "cast": "bool"}},
+        {"name": "keep_organized", "kind": "bool", "default": false,
+         "setter": {"method": "setKeepOrganized", "arg": 0, "cast": "bool"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.median_filter",
+      "caption": "MedianFilter3d",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/median_filter.h", "class": "pcl::MedianFilter", "family": "filter"},
+      "requires_organized": true,
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "window_size", "kind": "int", "default": 5,
+         "setter": {"method": "setWindowSize", "arg": 0, "cast": "int"}},
+        {"name": "max_allowed_movement", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6},
+         "setter": {"method": "setMaxAllowedMovement", "arg": 0, "cast": "float"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.radius_outlier_removal",
+      "caption": "RadiusOutlierRemoval",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/radius_outlier_removal.h", "class": "pcl::RadiusOutlierRemoval", "family": "filter"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "search_radius", "kind": "double", "default": 0.02,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6},
+         "setter": {"method": "setRadiusSearch", "arg": 0, "cast": "double"}},
+        {"name": "min_neighbors", "kind": "int", "default": 1,
+         "setter": {"method": "setMinNeighborsInRadius", "arg": 0, "cast": "int"}},
+        {"name": "negative", "kind": "bool", "default": false,
+         "setter": {"method": "setNegative", "arg": 0, "cast": "bool"}},
+        {"name": "keep_organized", "kind": "bool", "default": false,
+         "setter": {"method": "setKeepOrganized", "arg": 0, "cast": "bool"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.crop_box",
+      "caption": "CropBox",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/crop_box.h", "class": "pcl::CropBox", "family": "filter"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "min_x", "kind": "double", "default": -1.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 6}},
+        {"name": "min_y", "kind": "double", "default": -1.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 6}},
+        {"name": "min_z", "kind": "double", "default": -1.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 6}},
+        {"name": "max_x", "kind": "double", "default": 1.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 6}},
+        {"name": "max_y", "kind": "double", "default": 1.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 6}},
+        {"name": "max_z", "kind": "double", "default": 1.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 6}},
+        {"name": "rotation_x", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -3.15, "max": 3.15, "step": 0.01, "decimals": 6}},
+        {"name": "rotation_y", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -3.15, "max": 3.15, "step": 0.01, "decimals": 6}},
+        {"name": "rotation_z", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -3.15, "max": 3.15, "step": 0.01, "decimals": 6}},
+        {"name": "translation_x", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 6}},
+        {"name": "translation_y", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 6}},
+        {"name": "translation_z", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 6}},
+        {"name": "keep_organized", "kind": "bool", "default": false},
+        {"name": "negative", "kind": "bool", "default": false}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:crop_box"
+    },
+    {
+      "type_id": "pcl.filter.approximate_voxel_grid",
+      "caption": "ApproximateVoxelGrid",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/approximate_voxel_grid.h", "class": "pcl::ApproximateVoxelGrid", "family": "filter"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "leaf_x", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6},
+         "setter": {"method": "setLeafSize", "arg": 0, "cast": "float"}},
+        {"name": "leaf_y", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6},
+         "setter": {"method": "setLeafSize", "arg": 1, "cast": "float"}},
+        {"name": "leaf_z", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6},
+         "setter": {"method": "setLeafSize", "arg": 2, "cast": "float"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.uniform_sampling",
+      "caption": "UniformSampling",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/uniform_sampling.h", "class": "pcl::UniformSampling", "family": "filter"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "search_radius", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6},
+         "setter": {"method": "setRadiusSearch", "arg": 0, "cast": "double"}},
+        {"name": "min_points_per_voxel", "kind": "int", "default": 1,
+         "setter": {"method": "setMinimumPointsNumberPerVoxel", "arg": 0, "cast": "unsigned_min1"}},
+        {"name": "negative", "kind": "bool", "default": false,
+         "setter": {"method": "setNegative", "arg": 0, "cast": "bool"}},
+        {"name": "keep_organized", "kind": "bool", "default": false,
+         "setter": {"method": "setKeepOrganized", "arg": 0, "cast": "bool"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.remove_nan",
+      "caption": "RemoveNan",
+      "module": "filters",
+      "description_en": "Remove points with NaN or infinite coordinates.",
+      "pcl": {"header": "pcl/filters/filter_indices.h"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:remove_nan"
+    },
+    {
+      "type_id": "pcl.filter.bilateral_filter",
+      "caption": "BilateralFilter",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/bilateral.h", "class": "pcl::BilateralFilter", "family": "filter"},
+      "point_types": ["xyzi", "xyzinormal"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "sigma_s", "kind": "double", "default": 15.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.1, "decimals": 6},
+         "setter": {"method": "setHalfSize", "arg": 0, "cast": "double"}},
+        {"name": "sigma_r", "kind": "double", "default": 0.05,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.001, "decimals": 6},
+         "setter": {"method": "setStdDev", "arg": 0, "cast": "double"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.fast_bilateral_filter_omp",
+      "caption": "FastBilateralFilterOMP",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/fast_bilateral_omp.h", "class": "pcl::FastBilateralFilterOMP", "family": "filter"},
+      "requires_organized": true,
+      "point_types": ["xyz", "xyzrgb", "xyzrgba"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "sigma_s", "kind": "double", "default": 15.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.1, "decimals": 6},
+         "setter": {"method": "setSigmaS", "arg": 0, "cast": "float"}},
+        {"name": "sigma_r", "kind": "double", "default": 0.05,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.001, "decimals": 6},
+         "setter": {"method": "setSigmaR", "arg": 0, "cast": "float"}},
+        {"name": "threads", "kind": "int", "default": 1,
+         "setter": {"method": "setNumberOfThreads", "arg": 0, "cast": "unsigned_clamp0"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.farthest_point_sampling",
+      "caption": "FarthestPointSampling",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/farthest_point_sampling.h", "class": "pcl::FarthestPointSampling", "family": "filter"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "sample", "kind": "int", "default": 1000,
+         "setter": {"method": "setSample", "arg": 0, "cast": "size_t_clamp_cloud"}},
+        {"name": "seed", "kind": "int", "default": 0,
+         "setter": {"method": "setSeed", "arg": 0, "cast": "unsigned_clamp0"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.grid_minimum",
+      "caption": "GridMinimum",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/grid_minimum.h", "class": "pcl::GridMinimum", "family": "filter"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "resolution", "kind": "double", "default": 1.0,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e9, "step": 0.1, "decimals": 6}}
+      ],
+      "constructor": [
+        {"property": "resolution", "cast": "float"}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.local_maximum",
+      "caption": "LocalMaximum",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/local_maximum.h", "class": "pcl::LocalMaximum", "family": "filter"},
+      "point_types": ["xyz", "xyzi", "xyzrgb", "xyzrgba"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "radius", "kind": "double", "default": 1.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6},
+         "setter": {"method": "setRadius", "arg": 0, "cast": "float"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.random_sample",
+      "caption": "RandomSample",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/random_sample.h", "class": "pcl::RandomSample", "family": "filter"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "sample", "kind": "int", "default": 1000,
+         "setter": {"method": "setSample", "arg": 0, "cast": "unsigned_clamp0"}},
+        {"name": "seed", "kind": "int", "default": 0,
+         "setter": {"method": "setSeed", "arg": 0, "cast": "unsigned_clamp0"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.statistical_outlier_removal",
+      "caption": "StatisticalOutlierRemoval",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/statistical_outlier_removal.h", "class": "pcl::StatisticalOutlierRemoval", "family": "filter"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "mean_k", "kind": "int", "default": 1,
+         "setter": {"method": "setMeanK", "arg": 0, "cast": "int"}},
+        {"name": "stddev_mul_thresh", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6},
+         "setter": {"method": "setStddevMulThresh", "arg": 0, "cast": "double"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.fast_bilateral_filter",
+      "caption": "FastBilateralFilter",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/fast_bilateral.h", "class": "pcl::FastBilateralFilter", "family": "filter"},
+      "requires_organized": true,
+      "point_types": ["xyz", "xyzrgb", "xyzrgba"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "sigma_s", "kind": "double", "default": 15.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.1, "decimals": 6},
+         "setter": {"method": "setSigmaS", "arg": 0, "cast": "float"}},
+        {"name": "sigma_r", "kind": "double", "default": 0.05,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.001, "decimals": 6},
+         "setter": {"method": "setSigmaR", "arg": 0, "cast": "float"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "generated:filter"
+    },
+    {
+      "type_id": "pcl.filter.shadow_points",
+      "caption": "ShadowPoints",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/shadowpoints.h", "class": "pcl::ShadowPoints"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"},
+        {"id": "normals", "caption": "normals", "type": "fixed:normal"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "threshold", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "keep_organized", "kind": "bool", "default": false}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:shadow_points"
+    },
+    {
+      "type_id": "pcl.filter.covariance_sampling",
+      "caption": "CovarianceSampling",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/covariance_sampling.h", "class": "pcl::CovarianceSampling"},
+      "point_types": ["xyz", "xyznormal", "xyzrgb", "xyzrgba", "xyzrgbnormal"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"},
+        {"id": "normals", "caption": "normals", "type": "fixed:normal"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "number_samples", "kind": "int", "default": 5}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:covariance_sampling"
+    },
+    {
+      "type_id": "pcl.filter.normal_space_sampling",
+      "caption": "NormalSpaceSampling",
+      "module": "filters",
+      "pcl": {"header": "pcl/filters/normal_space.h", "class": "pcl::NormalSpaceSampling"},
+      "point_types": ["xyz", "xyzi"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"},
+        {"id": "normals", "caption": "normals", "type": "fixed:normal"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "sample", "kind": "int", "default": 0},
+        {"name": "seed", "kind": "int", "default": 0},
+        {"name": "bins_x", "kind": "int", "default": 10},
+        {"name": "bins_y", "kind": "int", "default": 10},
+        {"name": "bins_z", "kind": "int", "default": 10},
+        {"name": "keep_organized", "kind": "bool", "default": false}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:normal_space_sampling"
+    },
+    {
+      "type_id": "pcl.keypoints.sift",
+      "caption": "SIFT",
+      "module": "keypoints",
+      "pcl": {"header": "pcl/keypoints/sift_keypoint.h", "class": "pcl::SIFTKeypoint"},
+      "point_types": [],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "fixed:xyzi"}
+      ],
+      "outputs": [
+        {"id": "keypoints", "caption": "keypoints", "type": "fixed:xyz"}
+      ],
+      "properties": [
+        {"name": "min_scale", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.001, "decimals": 4}},
+        {"name": "nr_octaves", "kind": "int", "default": 4},
+        {"name": "nr_scales_per_octave", "kind": "int", "default": 5},
+        {"name": "min_contrast", "kind": "double", "default": 0.001,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.001, "decimals": 6}}
+      ],
+      "compute": "hook:sift"
+    },
+    {
+      "type_id": "pcl.keypoints.iss_3d",
+      "caption": "ISS3D",
+      "module": "keypoints",
+      "pcl": {"header": "pcl/keypoints/iss_3d.h", "class": "pcl::ISSKeypoint3D"},
+      "point_types": [],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "fixed:xyz"}
+      ],
+      "outputs": [
+        {"id": "keypoints", "caption": "keypoints", "type": "fixed:xyz"}
+      ],
+      "properties": [
+        {"name": "salient_radius", "kind": "double", "default": 0.1,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "non_max_radius", "kind": "double", "default": 0.05,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "normal_radius", "kind": "double", "default": 0.1,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "border_radius", "kind": "double", "default": 0.05,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "gamma_21", "kind": "double", "default": 0.975,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0, "step": 0.001, "decimals": 6}},
+        {"name": "gamma_32", "kind": "double", "default": 0.975,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0, "step": 0.001, "decimals": 6}},
+        {"name": "min_neighbors", "kind": "int", "default": 5},
+        {"name": "threads", "kind": "int", "default": 1}
+      ],
+      "compute": "hook:iss_3d"
+    },
+    {
+      "type_id": "pcl.keypoints.harris_3d",
+      "caption": "Harris3D",
+      "module": "keypoints",
+      "pcl": {"header": "pcl/keypoints/harris_3d.h", "class": "pcl::HarrisKeypoint3D"},
+      "point_types": [],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "fixed:xyz"},
+        {"id": "normals", "caption": "normals", "type": "fixed:normal"}
+      ],
+      "outputs": [
+        {"id": "keypoints", "caption": "keypoints", "type": "fixed:xyzi"}
+      ],
+      "properties": [
+        {"name": "method", "kind": "enum", "default": 0,
+         "hints": {"choices": ["HARRIS", "NOBLE", "LOWE", "TOMASI", "CURVATURE"]}},
+        {"name": "radius", "kind": "double", "default": 0.02,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.001, "decimals": 6}},
+        {"name": "threshold", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.001, "decimals": 6}},
+        {"name": "non_max_suppression", "kind": "bool", "default": true},
+        {"name": "refine", "kind": "bool", "default": false},
+        {"name": "threads", "kind": "int", "default": 1}
+      ],
+      "compute": "hook:harris_3d"
+    },
+    {
+      "type_id": "pcl.features.normal_estimation",
+      "caption": "NormalEstimation",
+      "module": "features",
+      "pcl": {"header": "pcl/features/normal_3d.h", "class": "pcl::NormalEstimation"},
+      "point_types": ["xyz", "xyzi", "xyznormal", "surfel", "xyzrgb", "xyzrgba"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:input_type"}
+      ],
+      "outputs": [
+        {"id": "normals", "caption": "normals", "type": "derived:normal"}
+      ],
+      "properties": [
+        {"name": "input_type", "kind": "point_type", "default": 0},
+        {"name": "k_search", "kind": "int", "default": 10},
+        {"name": "radius_search", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e6, "step": 0.01, "decimals": 4}}
+      ],
+      "primary_point_type_property": "input_type",
+      "compute": "hook:normal_estimation"
+    },
+    {
+      "type_id": "pcl.features.fpfh",
+      "caption": "FPFH",
+      "module": "features",
+      "pcl": {"header": "pcl/features/fpfh.h", "class": "pcl::FPFHEstimation"},
+      "point_types": ["xyz", "xyzi", "xyzrgb", "xyzrgba", "xyznormal"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"},
+        {"id": "normals", "caption": "normals", "type": "fixed:normal"}
+      ],
+      "outputs": [
+        {"id": "signature", "caption": "signature", "type": "fixed:fpfh_signature33"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "k", "kind": "int", "default": 10},
+        {"name": "nr_bins_f1", "kind": "int", "default": 11},
+        {"name": "nr_bins_f2", "kind": "int", "default": 11},
+        {"name": "nr_bins_f3", "kind": "int", "default": 11},
+        {"name": "threads", "kind": "int", "default": 1}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:fpfh"
+    },
+    {
+      "type_id": "pcl.registration.icp_point_to_point",
+      "caption": "ICP Point-to-Point",
+      "module": "registration",
+      "pcl": {"header": "pcl/registration/icp.h", "class": "pcl::IterativeClosestPoint"},
+      "point_types": ["xyz", "xyzi", "xyzrgb"],
+      "inputs": [
+        {"id": "source", "caption": "source", "type": "selected:point_type"},
+        {"id": "target", "caption": "target", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "aligned", "caption": "aligned", "type": "selected:point_type"},
+        {"id": "transform", "caption": "transform", "type": "fixed:transform"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "max_iterations", "kind": "int", "default": 10},
+        {"name": "max_correspondence_distance", "kind": "double", "default": 0.05,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "transformation_epsilon", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.000001, "decimals": 9}},
+        {"name": "euclidean_fitness_epsilon", "kind": "double", "default": -1.0e9,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.000001, "decimals": 9}},
+        {"name": "use_reciprocal_correspondence", "kind": "bool", "default": false},
+        {"name": "threads", "kind": "int", "default": 1}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:icp_point_to_point"
+    },
+    {
+      "type_id": "pcl.registration.ndt",
+      "caption": "NDT",
+      "module": "registration",
+      "pcl": {"header": "pcl/registration/ndt.h", "class": "pcl::NormalDistributionsTransform"},
+      "point_types": ["xyz", "xyzi", "xyzrgb"],
+      "inputs": [
+        {"id": "source", "caption": "source", "type": "selected:point_type"},
+        {"id": "target", "caption": "target", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "transform", "caption": "transform", "type": "fixed:transform"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "resolution", "kind": "double", "default": 1.0,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e9, "step": 0.1, "decimals": 6}},
+        {"name": "min_points_per_voxel", "kind": "int", "default": 3},
+        {"name": "step_size", "kind": "double", "default": 0.1,
+         "hints": {"editor": "double", "min": 0.000001, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "max_iterations", "kind": "int", "default": 10},
+        {"name": "transformation_epsilon", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.000001, "decimals": 9}},
+        {"name": "euclidean_fitness_epsilon", "kind": "double", "default": -1.0e9,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.000001, "decimals": 9}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:ndt"
+    },
+    {
+      "type_id": "pcl.registration.sac_ia",
+      "caption": "SAC-IA",
+      "module": "registration",
+      "pcl": {"header": "pcl/registration/ia_ransac.h", "class": "pcl::SampleConsensusInitialAlignment"},
+      "point_types": ["xyz", "xyzi", "xyzrgb", "xyzrgba", "xyznormal"],
+      "inputs": [
+        {"id": "source", "caption": "source", "type": "selected:point_type"},
+        {"id": "source_features", "caption": "source_features", "type": "fixed:fpfh_signature33"},
+        {"id": "target", "caption": "target", "type": "selected:point_type"},
+        {"id": "target_features", "caption": "target_features", "type": "fixed:fpfh_signature33"}
+      ],
+      "outputs": [
+        {"id": "aligned", "caption": "aligned", "type": "selected:point_type"},
+        {"id": "transform", "caption": "transform", "type": "fixed:transform"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "transform_estimation", "kind": "enum", "default": 0,
+         "hints": {"choices": ["SVD", "DualQuaternion", "2D", "LM"]}},
+        {"name": "max_iterations", "kind": "int", "default": 10},
+        {"name": "min_sample_distance", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "nr_samples", "kind": "int", "default": 3},
+        {"name": "k_correspondences", "kind": "int", "default": 3},
+        {"name": "error_functor", "kind": "enum", "default": 0,
+         "hints": {"choices": ["TruncatedError", "HuberPenalty"]}},
+        {"name": "error_threshold", "kind": "double", "default": 100.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:sac_ia"
+    },
+    {
+      "type_id": "pcl.registration.fpcs",
+      "caption": "FPCS",
+      "module": "registration",
+      "pcl": {"header": "pcl/registration/ia_fpcs.h", "class": "pcl::registration::FPCSInitialAlignment"},
+      "point_types": ["xyz", "xyzi"],
+      "inputs": [
+        {"id": "source", "caption": "source", "type": "selected:point_type"},
+        {"id": "target", "caption": "target", "type": "selected:point_type"},
+        {"id": "source_normals", "caption": "source_normals", "type": "fixed:normal"},
+        {"id": "target_normals", "caption": "target_normals", "type": "fixed:normal"}
+      ],
+      "outputs": [
+        {"id": "aligned", "caption": "aligned", "type": "selected:point_type"},
+        {"id": "transform", "caption": "transform", "type": "fixed:transform"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "ransac_iterations", "kind": "int", "default": 1000},
+        {"name": "delta", "kind": "double", "default": 1.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "approx_overlap", "kind": "double", "default": 0.5,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0, "step": 0.01, "decimals": 6}},
+        {"name": "score_threshold", "kind": "double", "default": 0.1,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0, "step": 0.001, "decimals": 6}},
+        {"name": "nr_samples", "kind": "int", "default": 3},
+        {"name": "use_normals", "kind": "bool", "default": false},
+        {"name": "max_norm_diff", "kind": "double", "default": 90.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 180.0, "step": 1.0, "decimals": 3}},
+        {"name": "max_runtime", "kind": "int", "default": 0},
+        {"name": "threads", "kind": "int", "default": 1}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:fpcs"
+    },
+    {
+      "type_id": "pcl.registration.icp_point_to_plane",
+      "caption": "ICP Point-to-Plane",
+      "module": "registration",
+      "pcl": {"header": "pcl/registration/icp.h", "class": "pcl::IterativeClosestPointWithNormals"},
+      "point_types": ["xyznormal", "xyzinormal"],
+      "inputs": [
+        {"id": "source", "caption": "source", "type": "selected:point_type"},
+        {"id": "target", "caption": "target", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "aligned", "caption": "aligned", "type": "selected:point_type"},
+        {"id": "transform", "caption": "transform", "type": "fixed:transform"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "max_iterations", "kind": "int", "default": 10},
+        {"name": "max_correspondence_distance", "kind": "double", "default": 0.05,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "transformation_epsilon", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.000001, "decimals": 9}},
+        {"name": "rotation_epsilon", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.000001, "decimals": 9}},
+        {"name": "euclidean_fitness_epsilon", "kind": "double", "default": -1.0e9,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.000001, "decimals": 9}},
+        {"name": "ransac_iterations", "kind": "int", "default": 0},
+        {"name": "inlier_threshold", "kind": "double", "default": 0.05,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "use_reciprocal", "kind": "bool", "default": false},
+        {"name": "use_symmetric_objective", "kind": "bool", "default": false},
+        {"name": "enforce_same_direction_normals", "kind": "bool", "default": false},
+        {"name": "threads", "kind": "int", "default": 1}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:icp_point_to_plane"
+    },
+    {
+      "type_id": "pcl.tool.convert",
+      "caption": "PointCloud Convert",
+      "module": "tool",
+      "description_en": "Convert a point cloud between registered point types.",
+      "point_types": "all",
+      "inputs": [
+        {"id": "in", "caption": "in", "type": "selected_all:input_type"}
+      ],
+      "outputs": [
+        {"id": "out", "caption": "out", "type": "selected_all:output_type"}
+      ],
+      "properties": [
+        {"name": "input_type", "kind": "all_point_type", "default": 0},
+        {"name": "output_type", "kind": "all_point_type", "default": 1}
+      ],
+      "primary_point_type_property": "input_type",
+      "compute": "hook:convert"
+    },
+    {
+      "type_id": "pcl.tool.transform_point_cloud",
+      "caption": "Transform PointCloud",
+      "module": "tool",
+      "description_en": "Apply a 4x4 transform to a point cloud.",
+      "pcl": {"header": "pcl/common/transforms.h"},
+      "point_types": "pcl_xyz",
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"},
+        {"id": "transform", "caption": "transform", "type": "fixed:transform"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:transform_point_cloud"
+    },
+    {
+      "type_id": "pcl.tool.calc_model_reso",
+      "caption": "Calc Model Reso",
+      "module": "tool",
+      "description_en": "Estimate mean nearest-neighbour spacing for a PointXYZ cloud.",
+      "point_types": [],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "fixed:xyz"}
+      ],
+      "outputs": [
+        {"id": "resolution", "caption": "resolution", "type": "fixed:double"}
+      ],
+      "properties": [
+        {"name": "k", "kind": "int", "default": 10}
+      ],
+      "compute": "hook:calc_model_reso"
+    },
+    {
+      "type_id": "pcl.filter.sampling_surface_normal",
+      "caption": "SamplingSurfaceNormal",
+      "module": "filters",
+      "subcategory": "sampling",
+      "subcategory_zh": "采样",
+      "description_zh": "按网格采样并保留法线特征的降采样。",
+      "pcl": {"header": "pcl/filters/sampling_surface_normal.h", "class": "pcl::SamplingSurfaceNormal", "family": "filter"},
+      "point_types": ["xyznormal"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "sample", "kind": "int", "default": 10,
+         "setter": {"method": "setSample", "arg": 0, "cast": "unsigned_clamp0"}},
+        {"name": "seed", "kind": "int", "default": 0,
+         "setter": {"method": "setSeed", "arg": 0, "cast": "unsigned_clamp0"}},
+        {"name": "ratio", "kind": "double", "default": 0.2,
+         "hints": {"editor": "double", "min": 0.001, "max": 1.0, "step": 0.01, "decimals": 4},
+         "setter": {"method": "setRatio", "arg": 0, "cast": "float"}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:sampling_surface_normal"
+    },
+    {
+      "type_id": "pcl.filter.frustum_culling",
+      "caption": "FrustumCulling",
+      "module": "filters",
+      "subcategory": "roi",
+      "subcategory_zh": "感兴趣区域",
+      "description_zh": "按相机视锥裁剪点云：输入相机位姿与水平/垂直视场角。",
+      "pcl": {"header": "pcl/filters/frustum_culling.h", "class": "pcl::FrustumCulling", "family": "filter"},
+      "point_types": ["xyz"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"},
+        {"id": "camera", "caption": "camera", "type": "fixed:transform"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "horizontal_fov", "kind": "double", "default": 60.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 360.0, "step": 1.0, "decimals": 2}},
+        {"name": "vertical_fov", "kind": "double", "default": 45.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 360.0, "step": 1.0, "decimals": 2}},
+        {"name": "near_plane", "kind": "double", "default": 0.1,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.1, "decimals": 4}},
+        {"name": "far_plane", "kind": "double", "default": 100.0,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 1.0, "decimals": 2}},
+        {"name": "negative", "kind": "bool", "default": false},
+        {"name": "keep_organized", "kind": "bool", "default": false}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:frustum_culling"
+    },
+    {
+      "type_id": "pcl.filter.voxel_grid_label",
+      "caption": "VoxelGridLabel",
+      "module": "filters",
+      "subcategory": "sampling",
+      "subcategory_zh": "采样",
+      "description_zh": "考虑标签信息的体素下采样；固定 PointXYZRGBL。",
+      "pcl": {"header": "pcl/filters/voxel_grid_label.h", "class": "pcl::VoxelGridLabel", "family": "filter"},
+      "point_types": ["xyzrgbl"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "leaf_x", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6}},
+        {"name": "leaf_y", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6}},
+        {"name": "leaf_z", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6}},
+        {"name": "min_points", "kind": "int", "default": 1},
+        {"name": "downsample_all_data", "kind": "bool", "default": true}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:voxel_grid_label"
+    },
+    {
+      "type_id": "pcl.segmentation.sac_segmentation",
+      "caption": "SAC Segmentation",
+      "module": "segmentation",
+      "description_zh": "随机采样一致性分割：输出内点索引与模型系数。",
+      "pcl": {"header": "pcl/segmentation/sac_segmentation.h", "class": "pcl::SACSegmentation", "family": "segmentation"},
+      "point_types": ["xyz"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "inliers", "caption": "inliers", "type": "fixed:indices"},
+        {"id": "model", "caption": "model", "type": "fixed:model_coefficients"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "model_type", "kind": "enum", "default": 0,
+         "hints": {"choices": ["PLANE", "LINE", "CIRCLE2D", "CIRCLE3D", "SPHERE", "CYLINDER", "CONE", "STICK"]}},
+        {"name": "method", "kind": "enum", "default": 0,
+         "hints": {"choices": ["RANSAC", "LMEDS", "MSAC", "RRANSAC", "RMSAC", "MLESAC", "PROSAC"]}},
+        {"name": "distance_threshold", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "max_iterations", "kind": "int", "default": 50},
+        {"name": "optimize_coefficients", "kind": "bool", "default": true},
+        {"name": "negative", "kind": "bool", "default": false}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:sac_segmentation"
+    },
+    {
+      "type_id": "pcl.filter.extract_indices",
+      "caption": "ExtractIndices",
+      "module": "filters",
+      "subcategory": "roi",
+      "subcategory_zh": "感兴趣区域",
+      "description_zh": "按给定索引从点云中提取或排除点。",
+      "pcl": {"header": "pcl/filters/extract_indices.h", "class": "pcl::ExtractIndices", "family": "filter"},
+      "point_types": ["xyz"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"},
+        {"id": "indices", "caption": "indices", "type": "fixed:indices"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "negative", "kind": "bool", "default": false},
+        {"name": "keep_organized", "kind": "bool", "default": false}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:extract_indices"
+    },
+    {
+      "type_id": "pcl.filter.project_inliers",
+      "caption": "ProjectInliers",
+      "module": "filters",
+      "subcategory": "other",
+      "subcategory_zh": "其他",
+      "description_zh": "把点云投影到给定模型系数对应的几何模型上。",
+      "pcl": {"header": "pcl/filters/project_inliers.h", "class": "pcl::ProjectInliers", "family": "filter"},
+      "point_types": ["xyz"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"},
+        {"id": "model", "caption": "model", "type": "fixed:model_coefficients"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "copy_all_data", "kind": "bool", "default": false}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:project_inliers"
+    },
+    {
+      "type_id": "pcl.filter.model_outlier_removal",
+      "caption": "ModelOutlierRemoval",
+      "module": "filters",
+      "subcategory": "denoising",
+      "subcategory_zh": "去噪",
+      "description_zh": "按给定几何模型与阈值移除偏离模型的离群点。",
+      "pcl": {"header": "pcl/filters/model_outlier_removal.h", "class": "pcl::ModelOutlierRemoval", "family": "filter"},
+      "point_types": ["xyz"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"},
+        {"id": "model", "caption": "model", "type": "fixed:model_coefficients"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "threshold", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}},
+        {"name": "negative", "kind": "bool", "default": false},
+        {"name": "keep_organized", "kind": "bool", "default": false}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:model_outlier_removal"
+    },
+    {
+      "type_id": "pcl.filter.conditional_removal",
+      "caption": "ConditionalRemoval",
+      "module": "filters",
+      "subcategory": "roi",
+      "subcategory_zh": "感兴趣区域",
+      "description_zh": "按字段比较条件移除点；支持两个条件 AND/OR 组合。",
+      "pcl": {"header": "pcl/filters/conditional_removal.h", "class": "pcl::ConditionalRemoval", "family": "filter"},
+      "point_types": ["xyz"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "field", "kind": "enum", "default": 0,
+         "hints": {"choices": ["x", "y", "z"]}},
+        {"name": "op", "kind": "enum", "default": 0,
+         "hints": {"choices": ["GT", "GE", "LT", "LE", "EQ"]}},
+        {"name": "value", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 6}},
+        {"name": "second_enabled", "kind": "bool", "default": false},
+        {"name": "field2", "kind": "enum", "default": 0,
+         "hints": {"choices": ["x", "y", "z"]}},
+        {"name": "op2", "kind": "enum", "default": 0,
+         "hints": {"choices": ["GT", "GE", "LT", "LE", "EQ"]}},
+        {"name": "value2", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 6}},
+        {"name": "logic", "kind": "enum", "default": 0,
+         "hints": {"choices": ["AND", "OR"]}},
+        {"name": "keep_organized", "kind": "bool", "default": false},
+        {"name": "user_filter_value", "kind": "double", "default": 0.0,
+         "hints": {"editor": "double", "min": -1.0e9, "max": 1.0e9, "step": 0.1, "decimals": 6}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:conditional_removal"
+    },
+    {
+      "type_id": "pcl.surface.convex_hull",
+      "caption": "Convex Hull",
+      "module": "surface",
+      "description_zh": "计算点云凸包，输出多边形网格与凸包点云。",
+      "pcl": {"header": "pcl/surface/convex_hull.h", "class": "pcl::ConvexHull", "family": "surface"},
+      "point_types": ["xyz"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "mesh", "caption": "mesh", "type": "fixed:polygon_mesh"},
+        {"id": "hull", "caption": "hull", "type": "same_as_input:0"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "dim", "kind": "enum", "default": 0,
+         "hints": {"choices": ["2D", "3D"]}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:convex_hull"
+    },
+    {
+      "type_id": "pcl.surface.concave_hull",
+      "caption": "Concave Hull",
+      "module": "surface",
+      "description_zh": "计算点云凹包，输出多边形网格与凹包点云。",
+      "pcl": {"header": "pcl/surface/concave_hull.h", "class": "pcl::ConcaveHull", "family": "surface"},
+      "point_types": ["xyz"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "mesh", "caption": "mesh", "type": "fixed:polygon_mesh"},
+        {"id": "hull", "caption": "hull", "type": "same_as_input:0"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "dim", "kind": "enum", "default": 0,
+         "hints": {"choices": ["2D", "3D"]}},
+        {"name": "alpha", "kind": "double", "default": 0.1,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0e9, "step": 0.01, "decimals": 6}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:concave_hull"
+    },
+    {
+      "type_id": "pcl.filter.crop_hull",
+      "caption": "CropHull",
+      "module": "filters",
+      "subcategory": "roi",
+      "subcategory_zh": "感兴趣区域",
+      "description_zh": "用凸包/凹包多边形裁剪点云，保留或排除包内点。",
+      "pcl": {"header": "pcl/filters/crop_hull.h", "class": "pcl::CropHull", "family": "filter"},
+      "point_types": ["xyz"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"},
+        {"id": "hull", "caption": "hull", "type": "fixed:polygon_mesh"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "dim", "kind": "enum", "default": 0,
+         "hints": {"choices": ["2D", "3D"]}},
+        {"name": "crop_outside", "kind": "bool", "default": true},
+        {"name": "negative", "kind": "bool", "default": false}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:crop_hull"
+    },
+    {
+      "type_id": "pcl.filter.normal_refinement",
+      "caption": "NormalRefinement",
+      "module": "filters",
+      "subcategory": "other",
+      "subcategory_zh": "其他",
+      "description_zh": "迭代细化已有点法线；内部用 kNN 建立邻域。",
+      "pcl": {"header": "pcl/filters/normal_refinement.h", "class": "pcl::NormalRefinement", "family": "filter"},
+      "point_types": ["xyznormal"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "max_iterations", "kind": "int", "default": 15},
+        {"name": "convergence_threshold", "kind": "double", "default": 1e-05,
+         "hints": {"editor": "double", "min": 0.0, "max": 1.0, "step": 0.000001, "decimals": 9}},
+        {"name": "k", "kind": "int", "default": 10}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:normal_refinement"
+    },
+    {
+      "type_id": "pcl.filter.voxel_grid_covariance",
+      "caption": "VoxelGridCovariance",
+      "module": "filters",
+      "subcategory": "sampling",
+      "subcategory_zh": "采样",
+      "description_zh": "带协方差的体素结构；输出满足最小点数的体素质心云。",
+      "pcl": {"header": "pcl/filters/voxel_grid_covariance.h", "class": "pcl::VoxelGridCovariance", "family": "filter"},
+      "point_types": ["xyz"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "leaf_x", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6}},
+        {"name": "leaf_y", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6}},
+        {"name": "leaf_z", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6}},
+        {"name": "min_points", "kind": "int", "default": 3},
+        {"name": "cov_eig_inflation", "kind": "double", "default": 1.5,
+         "hints": {"editor": "double", "min": 1.0, "max": 10.0, "step": 0.1, "decimals": 4}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:voxel_grid_covariance"
+    },
+    {
+      "type_id": "pcl.filter.voxel_grid_occlusion_estimation",
+      "caption": "VoxelGridOcclusionEstimation",
+      "module": "filters",
+      "subcategory": "sampling",
+      "subcategory_zh": "采样",
+      "description_zh": "按体素判定遮挡：输出体素过滤点云与遮挡体素数量。",
+      "pcl": {"header": "pcl/filters/voxel_grid_occlusion_estimation.h", "class": "pcl::VoxelGridOcclusionEstimation", "family": "filter"},
+      "point_types": ["xyz"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"}
+      ],
+      "outputs": [
+        {"id": "cloud", "caption": "cloud", "type": "selected:point_type"},
+        {"id": "occluded_voxels", "caption": "occluded_voxels", "type": "fixed:double"}
+      ],
+      "properties": [
+        {"name": "point_type", "kind": "point_type", "default": 0},
+        {"name": "leaf_x", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6}},
+        {"name": "leaf_y", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6}},
+        {"name": "leaf_z", "kind": "double", "default": 0.01,
+         "hints": {"editor": "double", "min": 0.0001, "max": 1.0e6, "step": 0.01, "decimals": 6}}
+      ],
+      "primary_point_type_property": "point_type",
+      "compute": "hook:voxel_grid_occlusion_estimation"
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "fileVersion": 4,
+  "name": "PCLgraph Filter Gallery",
+  "graphs": [
+    {
+      "file": "graphs/graph-000.json"
+    },
+    {
+      "file": "graphs/graph-001.json"
+    },
+    {
+      "file": "graphs/graph-002.json"
+    },
+    {
+      "file": "graphs/graph-003.json"
+    },
+    {
+      "file": "graphs/graph-004.json"
+    }
+  ]
+}

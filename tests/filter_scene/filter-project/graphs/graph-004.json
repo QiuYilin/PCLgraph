@@ -1,0 +1,82 @@
+{
+  "name": "Specialized Type Filters",
+  "nodes": [
+    {
+      "id": 0,
+      "type": "pcl.io.reader",
+      "name": "Label Input",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "filter-input-xyzrgbl.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 6
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 200.0
+      }
+    },
+    {
+      "id": 1,
+      "type": "pcl.filter.voxel_grid_label",
+      "name": "Voxel Grid Label",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "leaf_x",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "leaf_y",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "leaf_z",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "min_points",
+          "valueType": "int",
+          "value": 1
+        },
+        {
+          "name": "downsample_all_data",
+          "valueType": "bool",
+          "value": true
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 200.0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": 0,
+      "out": 0,
+      "to": 1,
+      "in": 0
+    }
+  ]
+}

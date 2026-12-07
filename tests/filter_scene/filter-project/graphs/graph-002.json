@@ -1,0 +1,664 @@
+{
+  "name": "Roi And Model Filters",
+  "nodes": [
+    {
+      "id": 0,
+      "type": "pcl.io.reader",
+      "name": "Input",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "filter-input.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 360.0
+      }
+    },
+    {
+      "id": 1,
+      "type": "pcl.io.reader",
+      "name": "Hull Input",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "filter-hull.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 480.0
+      }
+    },
+    {
+      "id": 2,
+      "type": "pcl.io.reader",
+      "name": "Camera Source",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "filter-camera-source.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 600.0
+      }
+    },
+    {
+      "id": 3,
+      "type": "pcl.io.reader",
+      "name": "Camera Target",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "filter-camera-target.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 720.0
+      }
+    },
+    {
+      "id": 4,
+      "type": "pcl.filter.passthrough",
+      "name": "Pass Through",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "field_name",
+          "valueType": "int",
+          "value": 2
+        },
+        {
+          "name": "limit_min",
+          "valueType": "double",
+          "value": 0.45
+        },
+        {
+          "name": "limit_max",
+          "valueType": "double",
+          "value": 0.65
+        },
+        {
+          "name": "negative",
+          "valueType": "bool",
+          "value": false
+        },
+        {
+          "name": "keep_organized",
+          "valueType": "bool",
+          "value": false
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 40.0
+      }
+    },
+    {
+      "id": 5,
+      "type": "pcl.filter.crop_box",
+      "name": "Crop Box",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "min_x",
+          "valueType": "double",
+          "value": -0.3
+        },
+        {
+          "name": "min_y",
+          "valueType": "double",
+          "value": -0.3
+        },
+        {
+          "name": "min_z",
+          "valueType": "double",
+          "value": 0.4
+        },
+        {
+          "name": "max_x",
+          "valueType": "double",
+          "value": 0.3
+        },
+        {
+          "name": "max_y",
+          "valueType": "double",
+          "value": 0.3
+        },
+        {
+          "name": "max_z",
+          "valueType": "double",
+          "value": 0.7
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 180.0
+      }
+    },
+    {
+      "id": 6,
+      "type": "pcl.filter.conditional_removal",
+      "name": "Conditional",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "field",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "op",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "value",
+          "valueType": "double",
+          "value": 0.1
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 320.0
+      }
+    },
+    {
+      "id": 7,
+      "type": "pcl.surface.convex_hull",
+      "name": "Cluster Hull",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "dim",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 480.0
+      }
+    },
+    {
+      "id": 8,
+      "type": "pcl.filter.crop_hull",
+      "name": "Crop Hull",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "dim",
+          "valueType": "int",
+          "value": 1
+        },
+        {
+          "name": "crop_outside",
+          "valueType": "bool",
+          "value": false
+        },
+        {
+          "name": "negative",
+          "valueType": "bool",
+          "value": false
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 760.0,
+        "y": 480.0
+      }
+    },
+    {
+      "id": 9,
+      "type": "pcl.segmentation.sac_segmentation",
+      "name": "Plane Model",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "model_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "method",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "distance_threshold",
+          "valueType": "double",
+          "value": 0.02
+        },
+        {
+          "name": "max_iterations",
+          "valueType": "int",
+          "value": 50
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 620.0
+      }
+    },
+    {
+      "id": 10,
+      "type": "pcl.filter.extract_indices",
+      "name": "Extract Inliers",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "negative",
+          "valueType": "bool",
+          "value": false
+        },
+        {
+          "name": "keep_organized",
+          "valueType": "bool",
+          "value": false
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 760.0,
+        "y": 600.0
+      }
+    },
+    {
+      "id": 11,
+      "type": "pcl.filter.project_inliers",
+      "name": "Project Inliers",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "copy_all_data",
+          "valueType": "bool",
+          "value": false
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 760.0,
+        "y": 680.0
+      }
+    },
+    {
+      "id": 12,
+      "type": "pcl.filter.model_outlier_removal",
+      "name": "Model Outlier",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "threshold",
+          "valueType": "double",
+          "value": 0.03
+        },
+        {
+          "name": "negative",
+          "valueType": "bool",
+          "value": false
+        },
+        {
+          "name": "keep_organized",
+          "valueType": "bool",
+          "value": false
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 760.0,
+        "y": 760.0
+      }
+    },
+    {
+      "id": 13,
+      "type": "pcl.registration.icp_point_to_point",
+      "name": "Camera ICP",
+      "remark": "Clean pair differs by the camera translation used by FrustumCulling.",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "max_iterations",
+          "valueType": "int",
+          "value": 100
+        },
+        {
+          "name": "max_correspondence_distance",
+          "valueType": "double",
+          "value": 1.0
+        },
+        {
+          "name": "transformation_epsilon",
+          "valueType": "double",
+          "value": 1e-08
+        },
+        {
+          "name": "euclidean_fitness_epsilon",
+          "valueType": "double",
+          "value": -1000000000.0
+        },
+        {
+          "name": "use_reciprocal_correspondence",
+          "valueType": "bool",
+          "value": false
+        },
+        {
+          "name": "threads",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 860.0
+      }
+    },
+    {
+      "id": 14,
+      "type": "pcl.filter.frustum_culling",
+      "name": "Frustum",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "horizontal_fov",
+          "valueType": "double",
+          "value": 60.0
+        },
+        {
+          "name": "vertical_fov",
+          "valueType": "double",
+          "value": 45.0
+        },
+        {
+          "name": "near_plane",
+          "valueType": "double",
+          "value": 0.05
+        },
+        {
+          "name": "far_plane",
+          "valueType": "double",
+          "value": 2.0
+        },
+        {
+          "name": "negative",
+          "valueType": "bool",
+          "value": false
+        },
+        {
+          "name": "keep_organized",
+          "valueType": "bool",
+          "value": false
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 760.0,
+        "y": 860.0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": 0,
+      "out": 0,
+      "to": 4,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 5,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 6,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 7,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 8,
+      "in": 0
+    },
+    {
+      "from": 7,
+      "out": 0,
+      "to": 8,
+      "in": 1
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 9,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 10,
+      "in": 0
+    },
+    {
+      "from": 9,
+      "out": 0,
+      "to": 10,
+      "in": 1
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 11,
+      "in": 0
+    },
+    {
+      "from": 9,
+      "out": 1,
+      "to": 11,
+      "in": 1
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 12,
+      "in": 0
+    },
+    {
+      "from": 9,
+      "out": 1,
+      "to": 12,
+      "in": 1
+    },
+    {
+      "from": 2,
+      "out": 0,
+      "to": 13,
+      "in": 0
+    },
+    {
+      "from": 3,
+      "out": 0,
+      "to": 13,
+      "in": 1
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 14,
+      "in": 0
+    },
+    {
+      "from": 13,
+      "out": 1,
+      "to": 14,
+      "in": 1
+    }
+  ]
+}

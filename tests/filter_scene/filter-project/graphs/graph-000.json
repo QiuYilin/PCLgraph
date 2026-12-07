@@ -1,0 +1,397 @@
+{
+  "name": "Sampling Filters",
+  "nodes": [
+    {
+      "id": 0,
+      "type": "pcl.io.reader",
+      "name": "Input",
+      "remark": "Synthetic 100 x 100 organized surface.",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "filter-input.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 360.0
+      }
+    },
+    {
+      "id": 1,
+      "type": "pcl.filter.voxel_grid",
+      "name": "Voxel Grid",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "leaf_x",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "leaf_y",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "leaf_z",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "min_points",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 40.0
+      }
+    },
+    {
+      "id": 2,
+      "type": "pcl.filter.approximate_voxel_grid",
+      "name": "Approximate Voxel",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "leaf_x",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "leaf_y",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "leaf_z",
+          "valueType": "double",
+          "value": 0.04
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 120.0
+      }
+    },
+    {
+      "id": 3,
+      "type": "pcl.filter.uniform_sampling",
+      "name": "Uniform Sampling",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "search_radius",
+          "valueType": "double",
+          "value": 0.05
+        },
+        {
+          "name": "min_points_per_voxel",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 200.0
+      }
+    },
+    {
+      "id": 4,
+      "type": "pcl.filter.farthest_point_sampling",
+      "name": "Farthest Point",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "sample",
+          "valueType": "int",
+          "value": 500
+        },
+        {
+          "name": "seed",
+          "valueType": "int",
+          "value": 0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 280.0
+      }
+    },
+    {
+      "id": 5,
+      "type": "pcl.filter.random_sample",
+      "name": "Random Sample",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "sample",
+          "valueType": "int",
+          "value": 500
+        },
+        {
+          "name": "seed",
+          "valueType": "int",
+          "value": 0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 360.0
+      }
+    },
+    {
+      "id": 6,
+      "type": "pcl.filter.grid_minimum",
+      "name": "Grid Minimum",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "resolution",
+          "valueType": "double",
+          "value": 0.05
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 440.0
+      }
+    },
+    {
+      "id": 7,
+      "type": "pcl.filter.local_maximum",
+      "name": "Local Maximum",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "radius",
+          "valueType": "double",
+          "value": 0.08
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 520.0
+      }
+    },
+    {
+      "id": 8,
+      "type": "pcl.filter.voxel_grid_covariance",
+      "name": "Voxel Covariance",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "leaf_x",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "leaf_y",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "leaf_z",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "min_points",
+          "valueType": "int",
+          "value": 3
+        },
+        {
+          "name": "cov_eig_inflation",
+          "valueType": "double",
+          "value": 1.5
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 600.0
+      }
+    },
+    {
+      "id": 9,
+      "type": "pcl.filter.voxel_grid_occlusion_estimation",
+      "name": "Voxel Occlusion",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "int",
+          "value": 0
+        },
+        {
+          "name": "leaf_x",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "leaf_y",
+          "valueType": "double",
+          "value": 0.04
+        },
+        {
+          "name": "leaf_z",
+          "valueType": "double",
+          "value": 0.04
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 680.0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": 0,
+      "out": 0,
+      "to": 1,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 2,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 3,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 4,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 5,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 6,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 7,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 8,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 9,
+      "in": 0
+    }
+  ]
+}
