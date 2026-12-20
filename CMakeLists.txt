@@ -78,19 +78,40 @@ add_executable(pclgraph_tests
 target_link_libraries(pclgraph_tests PRIVATE pclgraph::Nodes GTest::gtest_main)
 target_compile_definitions(pclgraph_tests PRIVATE
   PCLGRAPH_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
-# PATH 跟工具链的安装树走：Debug 用 debug/bin，其余配置用 bin。
-add_test(NAME pclgraph_core_tests
-  COMMAND ${CMAKE_COMMAND} -E env
-    "PATH=$<IF:$<CONFIG:Debug>,${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/bin,${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin>;${CMAKE_BINARY_DIR}/bin/$<CONFIG>;$ENV{PATH}"
-    $<TARGET_FILE:pclgraph_tests>)
+# Windows 下运行测试需要把 vcpkg 的 bin 目录加入 PATH（分隔符为 ;）。
+# Linux 上可执行文件通过构建树 RPATH 找到依赖库，不需要额外处理 PATH。
+if(WIN32)
+  add_test(NAME pclgraph_core_tests
+    COMMAND ${CMAKE_COMMAND} -E env
+      "PATH=$<IF:$<CONFIG:Debug>,${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/bin,${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin>;$<TARGET_FILE_DIR:pclgraph_tests>;$ENV{PATH}"
+      $<TARGET_FILE:pclgraph_tests>)
+else()
+  add_test(NAME pclgraph_core_tests
+    COMMAND $<TARGET_FILE:pclgraph_tests>)
+endif()
 
 add_subdirectory(tests/filter_scene)
 
 # 节点清单生成：普通构建不会运行，只有显式构建 pclgraph_generate 时才调用 Python。
-set(PCLGRAPH_PCL_INCLUDE_DIR "" CACHE PATH
-    "PCL include dir used by tools/pcl_import/generate.py")
-set(PCLGRAPH_PCL_VERSION "" CACHE STRING
-    "PCL version used by tools/pcl_import/generate.py")
+# 扫描的 PCL 头文件目录和版本默认取自 vcpkg 提供的 find_package(PCL)，无需手动填写。
+if(PCL_CONF_INCLUDE_DIR)
+  set(_pclgraph_pcl_include_default "${PCL_CONF_INCLUDE_DIR}")
+elseif(PCL_INCLUDE_DIRS)
+  list(GET PCL_INCLUDE_DIRS 0 _pclgraph_pcl_include_default)
+else()
+  set(_pclgraph_pcl_include_default "")
+endif()
+set(PCLGRAPH_PCL_INCLUDE_DIR "${_pclgraph_pcl_include_default}" CACHE PATH
+    "PCL include dir used by tools/pcl_import/generate.py (defaults to find_package(PCL))")
+set(PCLGRAPH_PCL_VERSION "${PCL_VERSION}" CACHE STRING
+    "PCL version used by tools/pcl_import/generate.py (defaults to find_package(PCL))")
+# 兼容旧缓存里已经存在的空值。
+if(NOT PCLGRAPH_PCL_INCLUDE_DIR)
+  set(PCLGRAPH_PCL_INCLUDE_DIR "${_pclgraph_pcl_include_default}")
+endif()
+if(NOT PCLGRAPH_PCL_VERSION)
+  set(PCLGRAPH_PCL_VERSION "${PCL_VERSION}")
+endif()
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   set(PCLGRAPH_GENERATE_COMMAND
