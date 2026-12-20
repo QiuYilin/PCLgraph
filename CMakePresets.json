@@ -1,60 +1,150 @@
 {
   "version": 8,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 23,
+    "patch": 0
+  },
   "configurePresets": [
     {
       "name": "base",
       "hidden": true,
-      "toolchainFile": "$env{USER_VCPKG_ROOT}/scripts/buildsystems/vcpkg.cmake",
+      "description": "Shared settings: vcpkg toolchain and ImGui UI; no platform, generator, or architecture assumptions.",
+      "toolchainFile": "${sourceDir}/cmake/vcpkg-toolchain.cmake",
+      "binaryDir": "${sourceDir}/out/build/${presetName}",
       "cacheVariables": {
         "VCPKG_MANIFEST_MODE": "OFF",
         "PCLGRAPH_TASKGRAPH_UI": "imgui"
       }
     },
     {
-      "name": "default",
+      "name": "base-debug",
+      "hidden": true,
       "inherits": "base",
-      "displayName": "Default (auto-detected generator, vcpkg global)",
-      "description": "CMake 自行选择本机默认生成器；依赖取自 $env{USER_VCPKG_ROOT}/installed",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "architecture": "x64"
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
     },
     {
-      "name": "manifest",
+      "name": "base-release",
+      "hidden": true,
       "inherits": "base",
-      "displayName": "vcpkg manifest",
-      "description": "CMake 自行选择本机默认生成器；vcpkg 清单模式，依赖取自 .github/manifest",
-      "binaryDir": "${sourceDir}/out/build/${presetName}",
-      "architecture": "x64",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "manifest-base",
+      "hidden": true,
+      "inherits": "base",
       "cacheVariables": {
         "VCPKG_MANIFEST_MODE": "ON",
         "VCPKG_MANIFEST_DIR": "${sourceDir}/.github/manifest"
       }
+    },
+    {
+      "name": "manifest-base-debug",
+      "hidden": true,
+      "inherits": "manifest-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "manifest-base-release",
+      "hidden": true,
+      "inherits": "manifest-base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "debug",
+      "inherits": "base-debug",
+      "displayName": "Debug (vcpkg global)",
+      "description": "Debug build using global vcpkg packages. Multi-config generators pick Debug via the matching build preset."
+    },
+    {
+      "name": "release",
+      "inherits": "base-release",
+      "displayName": "Release (vcpkg global)",
+      "description": "Release build using global vcpkg packages. Multi-config generators pick Release via the matching build preset."
+    },
+    {
+      "name": "manifest-debug",
+      "inherits": "manifest-base-debug",
+      "displayName": "Debug (vcpkg manifest)",
+      "description": "Debug build using the vcpkg manifest at .github/manifest."
+    },
+    {
+      "name": "manifest-release",
+      "inherits": "manifest-base-release",
+      "displayName": "Release (vcpkg manifest)",
+      "description": "Release build using the vcpkg manifest at .github/manifest."
     }
   ],
   "buildPresets": [
     {
-      "name": "default-debug",
-      "displayName": "Default Debug",
-      "configurePreset": "default",
+      "name": "debug",
+      "displayName": "Build Debug (vcpkg global)",
+      "configurePreset": "debug",
       "configuration": "Debug"
     },
     {
-      "name": "default-release",
-      "displayName": "Default Release",
-      "configurePreset": "default",
+      "name": "release",
+      "displayName": "Build Release (vcpkg global)",
+      "configurePreset": "release",
       "configuration": "Release"
     },
     {
       "name": "manifest-debug",
-      "displayName": "Manifest Debug",
-      "configurePreset": "manifest",
+      "displayName": "Build Debug (vcpkg manifest)",
+      "configurePreset": "manifest-debug",
       "configuration": "Debug"
     },
     {
       "name": "manifest-release",
-      "displayName": "Manifest Release",
-      "configurePreset": "manifest",
+      "displayName": "Build Release (vcpkg manifest)",
+      "configurePreset": "manifest-release",
       "configuration": "Release"
+    }
+  ],
+  "testPresets": [
+    {
+      "name": "test-debug",
+      "displayName": "Test Debug (vcpkg global)",
+      "configurePreset": "debug",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "test-release",
+      "displayName": "Test Release (vcpkg global)",
+      "configurePreset": "release",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "test-manifest-debug",
+      "displayName": "Test Debug (vcpkg manifest)",
+      "configurePreset": "manifest-debug",
+      "configuration": "Debug",
+      "output": {
+        "outputOnFailure": true
+      }
+    },
+    {
+      "name": "test-manifest-release",
+      "displayName": "Test Release (vcpkg manifest)",
+      "configurePreset": "manifest-release",
+      "configuration": "Release",
+      "output": {
+        "outputOnFailure": true
+      }
     }
   ]
 }
