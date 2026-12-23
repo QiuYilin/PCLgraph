@@ -45,5 +45,9 @@ void ComputeIcpPointToPlane(PclComputeContext& ctx);
 void ComputePointCloudConvert(PclComputeContext& ctx);
 void ComputeTransformPointCloud(PclComputeContext& ctx);
 void ComputeCalcModelReso(PclComputeContext& ctx);
+void ComputeEuclideanClusterExtraction(PclComputeContext& ctx);
+void ComputePointCount(PclComputeContext& ctx);
+void ComputeAxisExtent(PclComputeContext& ctx);
+void ComputeRetentionRatio(PclComputeContext& ctx);
 
 }  // namespace pg::hooks

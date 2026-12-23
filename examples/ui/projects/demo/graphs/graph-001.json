@@ -1,0 +1,538 @@
+{
+  "name": "ROI And Segmentation",
+  "remark": "ROI + 分割排查：一框工件堆在一起、料框边和工件粘成一坨时，先判是料框没切干净还是聚类容差太大。顺序固定为 ROI（内壁内缩 2–5 cm 再切）→ 欧氏容差（降到最小间隙的 1/2）→ 体素（leaf ≤ 最小间隙的 1/3，只在点数扛不住时用）。验收看件数和最大簇规模不超过单件的 1.2 倍，先别一上来调 ICP。",
+  "nodes": [
+    {
+      "id": 0,
+      "type": "pcl.io.reader",
+      "name": "ROI Input",
+      "remark": "Two 10 cm boxes with a 2 cm gap plus an outer frame.",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "roi-in.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 260.0
+      }
+    },
+    {
+      "id": 1,
+      "type": "pcl.filter.crop_box",
+      "name": "Inset ROI",
+      "remark": "Inset ROI removes the frame before any downsampling.",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        },
+        {
+          "name": "min_x",
+          "valueType": "double",
+          "value": -0.12
+        },
+        {
+          "name": "min_y",
+          "valueType": "double",
+          "value": -0.12
+        },
+        {
+          "name": "min_z",
+          "valueType": "double",
+          "value": -0.06
+        },
+        {
+          "name": "max_x",
+          "valueType": "double",
+          "value": 0.12
+        },
+        {
+          "name": "max_y",
+          "valueType": "double",
+          "value": 0.12
+        },
+        {
+          "name": "max_z",
+          "valueType": "double",
+          "value": 0.06
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 260.0
+      }
+    },
+    {
+      "id": 2,
+      "type": "pcl.segmentation.euclidean_cluster_extraction",
+      "name": "Coarse Cluster",
+      "remark": "6 cm tolerance merges the two boxes: the scene still sticks.",
+      "properties": [
+        {
+          "name": "cluster_tolerance",
+          "valueType": "double",
+          "value": 0.06
+        },
+        {
+          "name": "min_cluster_size",
+          "valueType": "int",
+          "value": 10
+        },
+        {
+          "name": "max_cluster_size",
+          "valueType": "int",
+          "value": 250000
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 760.0,
+        "y": 140.0
+      }
+    },
+    {
+      "id": 3,
+      "type": "Compare",
+      "name": "Coarse Count Compare",
+      "properties": [
+        {
+          "name": "operator",
+          "valueType": "enum",
+          "value": "lt"
+        },
+        {
+          "name": "threshold",
+          "valueType": "double",
+          "value": 2.0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1080.0,
+        "y": 140.0
+      }
+    },
+    {
+      "id": 4,
+      "type": "BranchNode",
+      "name": "Still Stuck",
+      "remark": "True: the coarse tolerance still merges both boxes.",
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1380.0,
+        "y": 140.0
+      }
+    },
+    {
+      "id": 5,
+      "type": "pcl.segmentation.euclidean_cluster_extraction",
+      "name": "Tight Cluster",
+      "remark": "1.5 cm tolerance is below the 2 cm gap.",
+      "properties": [
+        {
+          "name": "cluster_tolerance",
+          "valueType": "double",
+          "value": 0.015
+        },
+        {
+          "name": "min_cluster_size",
+          "valueType": "int",
+          "value": 10
+        },
+        {
+          "name": "max_cluster_size",
+          "valueType": "int",
+          "value": 250000
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1700.0,
+        "y": 40.0
+      }
+    },
+    {
+      "id": 6,
+      "type": "Compare",
+      "name": "Tight Count Compare",
+      "properties": [
+        {
+          "name": "operator",
+          "valueType": "enum",
+          "value": "lt"
+        },
+        {
+          "name": "threshold",
+          "valueType": "double",
+          "value": 2.0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2020.0,
+        "y": 40.0
+      }
+    },
+    {
+      "id": 7,
+      "type": "BranchNode",
+      "name": "Still Stuck Tight",
+      "remark": "True: even the tight tolerance still merges; only then touch voxel.",
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2320.0,
+        "y": 40.0
+      }
+    },
+    {
+      "id": 8,
+      "type": "pcl.filter.voxel_grid",
+      "name": "Voxel Fallback",
+      "remark": "Leaf 5 mm stays below one third of the 2 cm gap.",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        },
+        {
+          "name": "leaf_x",
+          "valueType": "double",
+          "value": 0.005
+        },
+        {
+          "name": "leaf_y",
+          "valueType": "double",
+          "value": 0.005
+        },
+        {
+          "name": "leaf_z",
+          "valueType": "double",
+          "value": 0.005
+        },
+        {
+          "name": "min_points",
+          "valueType": "int",
+          "value": 1
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2640.0,
+        "y": 40.0
+      }
+    },
+    {
+      "id": 9,
+      "type": "pcl.filter.extract_indices",
+      "name": "Tight Cluster Extract",
+      "remark": "Tolerance alone fixed it: keep the largest tight cluster.",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        },
+        {
+          "name": "negative",
+          "valueType": "bool",
+          "value": false
+        },
+        {
+          "name": "keep_organized",
+          "valueType": "bool",
+          "value": false
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2640.0,
+        "y": 200.0
+      }
+    },
+    {
+      "id": 10,
+      "type": "pcl.io.writer",
+      "name": "Voxel Writer",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "roi-voxel.pcd"
+        },
+        {
+          "name": "input_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2980.0,
+        "y": 40.0
+      }
+    },
+    {
+      "id": 11,
+      "type": "pcl.io.writer",
+      "name": "Tight Writer",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "roi-tight.pcd"
+        },
+        {
+          "name": "input_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2980.0,
+        "y": 200.0
+      }
+    },
+    {
+      "id": 12,
+      "type": "pcl.io.writer",
+      "name": "Clean Writer",
+      "remark": "ROI alone already separated the boxes.",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "roi-clean.pcd"
+        },
+        {
+          "name": "input_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1700.0,
+        "y": 320.0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": 0,
+      "out": 0,
+      "to": 1,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 2,
+      "in": 0
+    },
+    {
+      "from": 2,
+      "out": 1,
+      "to": 3,
+      "in": 0
+    },
+    {
+      "from": 3,
+      "out": 0,
+      "to": 4,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 5,
+      "in": 0
+    },
+    {
+      "from": 5,
+      "out": 1,
+      "to": 6,
+      "in": 0
+    },
+    {
+      "from": 6,
+      "out": 0,
+      "to": 7,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 8,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 9,
+      "in": 0
+    },
+    {
+      "from": 5,
+      "out": 0,
+      "to": 9,
+      "in": 1
+    },
+    {
+      "from": 8,
+      "out": 0,
+      "to": 10,
+      "in": 0
+    },
+    {
+      "from": 9,
+      "out": 0,
+      "to": 11,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 12,
+      "in": 0
+    }
+  ],
+  "controlEdges": [
+    {
+      "from": 0,
+      "to": 1,
+      "branch": 0
+    },
+    {
+      "from": 1,
+      "to": 2,
+      "branch": 0
+    },
+    {
+      "from": 2,
+      "to": 3,
+      "branch": 0
+    },
+    {
+      "from": 3,
+      "to": 4,
+      "branch": 0
+    },
+    {
+      "from": 4,
+      "to": 5,
+      "branch": 0
+    },
+    {
+      "from": 5,
+      "to": 6,
+      "branch": 0
+    },
+    {
+      "from": 6,
+      "to": 7,
+      "branch": 0
+    },
+    {
+      "from": 7,
+      "to": 8,
+      "branch": 0
+    },
+    {
+      "from": 8,
+      "to": 10,
+      "branch": 0
+    },
+    {
+      "from": 7,
+      "to": 9,
+      "branch": 1
+    },
+    {
+      "from": 9,
+      "to": 11,
+      "branch": 0
+    },
+    {
+      "from": 4,
+      "to": 12,
+      "branch": 1
+    }
+  ]
+}

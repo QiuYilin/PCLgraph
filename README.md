@@ -26,14 +26,16 @@ PCLgraph targets two groups: people learning point-cloud processing, who can bui
 | `tools/pcl_import/` | — | Manifest -> descriptor table/docs generator (libclang validates PCL classes and setters). |
 | `src/smoke.cpp` | `pclgraph_smoke` | Minimal consumer linking `pclgraph::Nodes`. |
 | `examples/core/` | — | `pclgraph-core-example` (minimal Reader → VoxelGrid → Writer graph) and `pclgraph-custom-node-example`. |
-| `examples/ui/` | — | `pclgraph-ui-example`: taskgraph ImGui workbench plus the registration project. |
-| `tests/` | `pclgraph_tests`, `pclgraph-filter-scene-check` | gtest suites for core and nodes, plus the 30-node `pcl.filter.*` coverage regression. |
+| `examples/ui/` | — | `pclgraph-ui-example`: taskgraph ImGui workbench plus the single demo project (registration + four troubleshooting graphs). |
+| `tests/` | `pclgraph_tests`, `pclgraph-filter-scene-check` | gtest suites for core and nodes, plus the 30-node `pcl.filter.*` coverage regression; the demo UI check lives in `examples/ui`. |
 
 Layering: `pclgraph::Nodes` → `pclgraph::Core` → `taskgraph::Core`. The UI example additionally links `taskgraph::Ui` and `imgui-vtk`.
 
 # Dependencies
 
-C++17. Prefer [vcpkg](https://github.com/microsoft/vcpkg) for dependencies; custom ports come from the personal registry [QiuYilin/vcpkg-registry](https://github.com/QiuYilin/vcpkg-registry). taskgraph comes from the registry as `taskgraph[ui-imgui] >= 0.5.0` (ImGui frontend), which brings `hello-imgui` transitively as the workbench runner. taskflow must be **3.11.0** (the last release that builds as C++17; the builtin registry already defaults to 4.x). PCL comes from the vcpkg `pcl` port (Boost is transitive), and tests use `gtest`. The UI's 3D point-cloud view uses `imgui-vtk` from the registry, which brings VTK 9, gl3w, and glfw3 transitively.
+C++17. Prefer [vcpkg](https://github.com/microsoft/vcpkg) for dependencies; custom ports come from the personal registry [QiuYilin/vcpkg-registry](https://github.com/QiuYilin/vcpkg-registry). taskgraph comes from the registry as `taskgraph[ui-imgui] >= 0.6.0` (ImGui frontend), which brings `hello-imgui` transitively as the workbench runner. taskflow must be **3.11.0** (the last release that builds as C++17; the builtin registry already defaults to 4.x). PCL comes from the vcpkg `pcl` port (Boost is transitive), and tests use `gtest`. The UI's 3D point-cloud view uses `imgui-vtk` from the registry, which brings VTK 9, gl3w, and glfw3 transitively.
+
+The control-flow nodes (`StartNode`, `BranchNode`, `Compare`, `BoolAnd/Or/Not`, loops) consume `taskgraph/ControlFlow.hpp`, which the registry port ships from `0.6.0` on. For taskgraph development you can still build against a local checkout with `-DPCLGRAPH_TASKGRAPH_DIR=<taskgraph checkout>`; PCLgraph does not vendor or patch taskgraph sources.
 
 Dependencies can be installed in classic mode or manifest mode.
 
@@ -80,6 +82,7 @@ For manifest mode, add `-DVCPKG_MANIFEST_MODE=ON -DVCPKG_MANIFEST_DIR=.github/ma
 | --- | --- | --- | --- |
 | `PCLGRAPH_BUILD_EXAMPLES` | `ON` / `OFF` | `ON` | Build the core examples, and `pclgraph-ui-example` when the UI is `imgui`. |
 | `PCLGRAPH_TASKGRAPH_UI` | `imgui` / `qt` / `none` | `none` | Only `imgui` builds PCLgraph's UI example. |
+| `PCLGRAPH_TASKGRAPH_DIR` | path | empty | Build against a local taskgraph source checkout instead of `find_package`. |
 | `PCLGRAPH_DEMO_PCD` | file path | empty | Local `chef.pcd` for the UI demo; empty downloads the PCL sample at build time. |
 | `PCLGRAPH_BUILD_DOCS` | `ON` / `OFF` | `OFF` | Generate API docs with Doxygen (`doc`). |
 | `PCLGRAPH_PCL_INCLUDE_DIR` | path | empty | PCL include dir passed to `pclgraph_generate`. |
@@ -103,7 +106,7 @@ Output: `build/docs/html/index.html`. If CMake cannot find Doxygen, configure wi
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-`pclgraph_tests` covers the point-type registry, `CloudData`, and algorithm dispatch, plus Reader inference, filters, `NormalEstimation` / `FPFH`, keypoints, `ICP` / `NDT` / `SAC-IA` / `FPCS`, strict type matching, the Reader → VoxelGrid → Writer graph, and a load-only regression of `examples/ui/projects/registration/graphs/graph-000.json`. The UI example's `--check` loads and runs the registration project without opening a window, then verifies the keypoint count and the final nearest-neighbor alignment error. `pclgraph-filter-scene-check` runs the synthetic 30-node filter coverage regression.
+`pclgraph_tests` covers the point-type registry, `CloudData`, and algorithm dispatch, plus Reader inference, filters, `NormalEstimation` / `FPFH`, keypoints, `ICP` / `NDT` / `SAC-IA` / `FPCS`, strict type matching, the Reader → VoxelGrid → Writer graph, the four troubleshooting nodes (`Euclidean Cluster`, `Point Count`, `Axis Extent`, `Retention Ratio`), a `Point Count → Compare → Branch` run, and a load-only regression of `examples/ui/projects/demo/graphs/graph-000.json` (16 nodes, 21 data edges, 21 control edges). The UI example's `--check` opens the demo project without a window, runs all five graphs, verifies the keypoint count and alignment error, and asserts the four troubleshooting branch outcomes. `pclgraph-filter-scene-check` runs the synthetic 30-node filter coverage regression.
 
 The test `PATH` uses the toolchain's `VCPKG_INSTALLED_DIR` and `VCPKG_TARGET_TRIPLET`: Debug loads `<triplet>/debug/bin`, and every other configuration loads `<triplet>/bin`. `ctest --test-dir build -C Release` then finds the PCL and gtest DLLs in the install tree that built the tests, whether that tree is the classic vcpkg install or a manifest root such as `.github/manifest/vcpkg_installed/`.
 
@@ -191,7 +194,7 @@ Built-in nodes are descriptors, not hand-written classes. Registration is requir
 ```cpp
 tg::Controller project;
 pg::RegisterPclNodes(project);
-project.openProject("projects/registration");
+project.openProject("projects/demo");
 
 Ui ui(project, "pclgraph");
 auto point_cloud = std::make_shared<PointCloudPanel>();
@@ -247,7 +250,7 @@ See [docs/nodes.md](docs/nodes.md) for per-node type constraints and [docs/nodes
 
 - `pclgraph-core-example`: builds Reader → VoxelGrid → Writer in code and prints the point counts before and after downsampling.
 - `pclgraph-custom-node-example`: defines, registers, and runs a custom PCL node.
-- `pclgraph-ui-example`: opens `examples/ui/projects/registration` in the taskgraph ImGui workbench and runs a full registration pipeline (VoxelGrid, ISS3D, NormalEstimation, FPFH, SAC-IA, ICP) ending in a Writer. `--check` runs it without a window and validates the keypoint count and alignment error.
+- `pclgraph-ui-example`: opens the single `examples/ui/projects/demo` project in the taskgraph ImGui workbench. It contains the registration pipeline (VoxelGrid, ISS3D, NormalEstimation, FPFH, SAC-IA, ICP) plus four troubleshooting graphs (ROI → cluster tolerance → voxel, hole vs. flyer denoising, thin-wall sampling, parameter-domain check) driven by `Branch` / `Compare` decisions. `--check` runs all five graphs without a window and validates the registration error and every branch outcome.
 - `pclgraph-filter-scene-check`: headless 30-node `pcl.filter.*` coverage regression in `tests/filter_scene`; not a user-facing example.
 
 See [docs/ui.md](docs/ui.md) for the UI.

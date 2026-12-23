@@ -7,6 +7,7 @@
 
 #include <taskgraph/Node.hpp>
 
+#include "pclgraph/nodes/choice_id.hpp"
 #include "pclgraph/point_type.hpp"
 
 namespace pg {

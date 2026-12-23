@@ -1,5 +1,6 @@
 {
   "name": "Point Cloud Registration",
+  "remark": "先用 FPFH 与 SAC-IA 求粗位姿，再用点到点 ICP 精配准。源点云是缩放到 1 m 边长的 chef.pcd，写出 aligned.pcd 与位姿供 --check 校验。",
   "nodes": [
     {
       "id": 0,
@@ -14,8 +15,8 @@
         },
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 1
+          "valueType": "enum",
+          "value": "xyz"
         }
       ],
       "inputs": [],
@@ -32,8 +33,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "leaf_x",
@@ -131,8 +132,8 @@
       "properties": [
         {
           "name": "input_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "k_search",
@@ -163,13 +164,13 @@
       "properties": [
         {
           "name": "input_type",
-          "valueType": "int",
-          "value": 9
+          "valueType": "enum",
+          "value": "xyznormal"
         },
         {
           "name": "output_type",
-          "valueType": "int",
-          "value": 18
+          "valueType": "enum",
+          "value": "normal"
         }
       ],
       "inputs": [
@@ -190,8 +191,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "k",
@@ -246,8 +247,8 @@
         },
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 1
+          "valueType": "enum",
+          "value": "xyz"
         }
       ],
       "inputs": [],
@@ -263,8 +264,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "leaf_x",
@@ -362,8 +363,8 @@
       "properties": [
         {
           "name": "input_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "k_search",
@@ -394,13 +395,13 @@
       "properties": [
         {
           "name": "input_type",
-          "valueType": "int",
-          "value": 9
+          "valueType": "enum",
+          "value": "xyznormal"
         },
         {
           "name": "output_type",
-          "valueType": "int",
-          "value": 18
+          "valueType": "enum",
+          "value": "normal"
         }
       ],
       "inputs": [
@@ -421,8 +422,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "k",
@@ -473,13 +474,13 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "transform_estimation",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "svd"
         },
         {
           "name": "max_iterations",
@@ -503,8 +504,8 @@
         },
         {
           "name": "error_functor",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "truncatederror"
         },
         {
           "name": "error_threshold",
@@ -542,8 +543,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         }
       ],
       "inputs": [
@@ -569,8 +570,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "max_iterations",
@@ -631,13 +632,13 @@
         },
         {
           "name": "format",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "pcd_ascii"
         },
         {
           "name": "input_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         }
       ],
       "inputs": [
@@ -778,6 +779,113 @@
       "out": 0,
       "to": 15,
       "in": 0
+    }
+  ],
+  "controlEdges": [
+    {
+      "from": 0,
+      "to": 1,
+      "branch": 0
+    },
+    {
+      "from": 1,
+      "to": 2,
+      "branch": 0
+    },
+    {
+      "from": 2,
+      "to": 3,
+      "branch": 0
+    },
+    {
+      "from": 3,
+      "to": 4,
+      "branch": 0
+    },
+    {
+      "from": 2,
+      "to": 5,
+      "branch": 0
+    },
+    {
+      "from": 4,
+      "to": 5,
+      "branch": 0
+    },
+    {
+      "from": 6,
+      "to": 7,
+      "branch": 0
+    },
+    {
+      "from": 7,
+      "to": 8,
+      "branch": 0
+    },
+    {
+      "from": 8,
+      "to": 9,
+      "branch": 0
+    },
+    {
+      "from": 9,
+      "to": 10,
+      "branch": 0
+    },
+    {
+      "from": 8,
+      "to": 11,
+      "branch": 0
+    },
+    {
+      "from": 10,
+      "to": 11,
+      "branch": 0
+    },
+    {
+      "from": 2,
+      "to": 12,
+      "branch": 0
+    },
+    {
+      "from": 5,
+      "to": 12,
+      "branch": 0
+    },
+    {
+      "from": 8,
+      "to": 12,
+      "branch": 0
+    },
+    {
+      "from": 11,
+      "to": 12,
+      "branch": 0
+    },
+    {
+      "from": 1,
+      "to": 13,
+      "branch": 0
+    },
+    {
+      "from": 12,
+      "to": 13,
+      "branch": 0
+    },
+    {
+      "from": 13,
+      "to": 14,
+      "branch": 0
+    },
+    {
+      "from": 7,
+      "to": 14,
+      "branch": 0
+    },
+    {
+      "from": 14,
+      "to": 15,
+      "branch": 0
     }
   ]
 }

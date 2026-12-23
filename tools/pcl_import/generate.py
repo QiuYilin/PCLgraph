@@ -121,6 +121,10 @@ HOOK_NAMES = {
     "convert": "ComputePointCloudConvert",
     "transform_point_cloud": "ComputeTransformPointCloud",
     "calc_model_reso": "ComputeCalcModelReso",
+    "euclidean_cluster_extraction": "ComputeEuclideanClusterExtraction",
+    "point_count": "ComputePointCount",
+    "axis_extent": "ComputeAxisExtent",
+    "retention_ratio": "ComputeRetentionRatio",
 }
 
 MAX_DESCRIPTION_CHARS = 600

@@ -13,6 +13,7 @@
 #include <pcl/point_types.h>
 #include <taskgraph/Error.hpp>
 
+#include "pclgraph/nodes/choice_id.hpp"
 #include "pclgraph/nodes/node_descriptor.hpp"
 #include "pclgraph/indices_data.hpp"
 #include "pclgraph/model_coefficients_data.hpp"
@@ -44,6 +45,7 @@ inline tg::PropertyHints EnumHints(
   hints.editor = tg::PropertyEditor::Enum;
   for (const char* choice : choices) {
     hints.choices.emplace_back(choice);
+    hints.choice_ids.push_back(ChoiceIdForLabel(choice));
   }
   return hints;
 }

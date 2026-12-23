@@ -46,9 +46,11 @@ ctest --test-dir build -C Release -R pclgraph_filter_scene_check --output-on-fai
 - `--project <dir>`：工程目录，默认 exe 旁 `filter-project`。
 - `--out <dir>`：输出 PCD 目录，默认 `<project>/output`。
 
-程序顺序：生成输入 → 打开工程 → 打印每张 graph 的节点/连线数并检查连线 → 跑全部 graph → 打印对比表 → 写 PCD → 断言。任一断言失败返回非零。
+程序顺序：生成输入 → 打开工程 → 打印每张 graph 的节点/连线数并检查连线与图备注 → 跑全部 graph → 打印对比表 → 写 PCD → 断言。任一断言失败返回非零。
 
 ## 5 张 graph
+
+每张图的顶层 `remark` 说明这张图的筛选主题；`--check` 会拒绝缺图备注的工程。
 
 ```text
 graph-000  filter-input.pcd ─┬─ VoxelGrid
@@ -148,4 +150,4 @@ graph | filter node | type id | input type/points | output type/points | removed
 
 ## 不是 UI 示例
 
-这个夹具只服务于覆盖回归，`pclgraph-ui-example` 默认打开 `examples/ui/projects/registration`；UI 的 `--check` 不再生成滤波输入或打印滤波对比表。
+这个夹具只服务于覆盖回归，`pclgraph-ui-example` 默认打开 `examples/ui/projects/demo`；UI 的 `--check` 不再生成滤波输入或打印滤波对比表。
