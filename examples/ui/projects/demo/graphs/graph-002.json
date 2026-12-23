@@ -1,0 +1,479 @@
+{
+  "name": "Imaging And Denoising",
+  "remark": "成像 + 去噪排查：金属件高反光时先分清空洞和飞点。空洞是没有数据，滤波补不回来，只能换视角、多帧融合或调曝光；飞点先用 z 向 PassThrough，再用 SOR（meanK 30–50、k=1）或半径滤波（r 取 2–3 倍点间距、minNeighbors 5）。不要用大半径双边去填洞。验收看飞点簇 0、目标边缘点数下降 <5%、孔位重复测量极差。",
+  "nodes": [
+    {
+      "id": 0,
+      "type": "pcl.io.reader",
+      "name": "Denoise Input",
+      "remark": "0.5 m plane with z flyers and a few in-band spikes.",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "denoise-in.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 320.0
+      }
+    },
+    {
+      "id": 1,
+      "type": "pcl.filter.passthrough",
+      "name": "Z Gate",
+      "remark": "Drop gross z flyers outside [-5 cm, 5 cm].",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        },
+        {
+          "name": "field_name",
+          "valueType": "enum",
+          "value": "z"
+        },
+        {
+          "name": "limit_min",
+          "valueType": "double",
+          "value": -0.05
+        },
+        {
+          "name": "limit_max",
+          "valueType": "double",
+          "value": 0.05
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 320.0
+      }
+    },
+    {
+      "id": 2,
+      "type": "pcl.tool.point_count",
+      "name": "Gate Count",
+      "properties": [],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 740.0,
+        "y": 180.0
+      }
+    },
+    {
+      "id": 3,
+      "type": "Compare",
+      "name": "Hole Compare",
+      "properties": [
+        {
+          "name": "operator",
+          "valueType": "enum",
+          "value": "lt"
+        },
+        {
+          "name": "threshold",
+          "valueType": "double",
+          "value": 5000.0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1060.0,
+        "y": 180.0
+      }
+    },
+    {
+      "id": 4,
+      "type": "BranchNode",
+      "name": "Hole Branch",
+      "remark": "True: too few points after the z gate means a real hole.",
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1360.0,
+        "y": 180.0
+      }
+    },
+    {
+      "id": 5,
+      "type": "pcl.io.writer",
+      "name": "Hole Writer",
+      "remark": "A hole cannot be filtered back; change view or exposure.",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "denoise-hole.pcd"
+        },
+        {
+          "name": "input_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1700.0,
+        "y": 60.0
+      }
+    },
+    {
+      "id": 6,
+      "type": "pcl.filter.statistical_outlier_removal",
+      "name": "SOR",
+      "remark": "Mean k 30, one sigma removes residual spikes.",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        },
+        {
+          "name": "mean_k",
+          "valueType": "int",
+          "value": 30
+        },
+        {
+          "name": "stddev_mul_thresh",
+          "valueType": "double",
+          "value": 1.0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1700.0,
+        "y": 300.0
+      }
+    },
+    {
+      "id": 7,
+      "type": "pcl.tool.retention_ratio",
+      "name": "SOR Retention",
+      "properties": [],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2020.0,
+        "y": 300.0
+      }
+    },
+    {
+      "id": 8,
+      "type": "Compare",
+      "name": "Retention Compare",
+      "properties": [
+        {
+          "name": "operator",
+          "valueType": "enum",
+          "value": "ge"
+        },
+        {
+          "name": "threshold",
+          "valueType": "double",
+          "value": 0.9
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2340.0,
+        "y": 300.0
+      }
+    },
+    {
+      "id": 9,
+      "type": "BranchNode",
+      "name": "Retention Branch",
+      "remark": "True: SOR already removed the flyers; do not run another filter.",
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2640.0,
+        "y": 300.0
+      }
+    },
+    {
+      "id": 10,
+      "type": "pcl.io.writer",
+      "name": "SOR Writer",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "denoise-sor.pcd"
+        },
+        {
+          "name": "input_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2980.0,
+        "y": 200.0
+      }
+    },
+    {
+      "id": 11,
+      "type": "pcl.filter.radius_outlier_removal",
+      "name": "Radius Outlier",
+      "remark": "Fallback when SOR over-smooths away too many points.",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        },
+        {
+          "name": "search_radius",
+          "valueType": "double",
+          "value": 0.015
+        },
+        {
+          "name": "min_neighbors",
+          "valueType": "int",
+          "value": 5
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2980.0,
+        "y": 420.0
+      }
+    },
+    {
+      "id": 12,
+      "type": "pcl.io.writer",
+      "name": "Radius Writer",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "denoise-ror.pcd"
+        },
+        {
+          "name": "input_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 3300.0,
+        "y": 420.0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": 0,
+      "out": 0,
+      "to": 1,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 2,
+      "in": 0
+    },
+    {
+      "from": 2,
+      "out": 0,
+      "to": 3,
+      "in": 0
+    },
+    {
+      "from": 3,
+      "out": 0,
+      "to": 4,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 5,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 6,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 7,
+      "in": 0
+    },
+    {
+      "from": 6,
+      "out": 0,
+      "to": 7,
+      "in": 1
+    },
+    {
+      "from": 7,
+      "out": 0,
+      "to": 8,
+      "in": 0
+    },
+    {
+      "from": 8,
+      "out": 0,
+      "to": 9,
+      "in": 0
+    },
+    {
+      "from": 6,
+      "out": 0,
+      "to": 10,
+      "in": 0
+    },
+    {
+      "from": 6,
+      "out": 0,
+      "to": 11,
+      "in": 0
+    },
+    {
+      "from": 11,
+      "out": 0,
+      "to": 12,
+      "in": 0
+    }
+  ],
+  "controlEdges": [
+    {
+      "from": 0,
+      "to": 1,
+      "branch": 0
+    },
+    {
+      "from": 1,
+      "to": 2,
+      "branch": 0
+    },
+    {
+      "from": 2,
+      "to": 3,
+      "branch": 0
+    },
+    {
+      "from": 3,
+      "to": 4,
+      "branch": 0
+    },
+    {
+      "from": 4,
+      "to": 5,
+      "branch": 0
+    },
+    {
+      "from": 4,
+      "to": 6,
+      "branch": 1
+    },
+    {
+      "from": 6,
+      "to": 7,
+      "branch": 0
+    },
+    {
+      "from": 7,
+      "to": 8,
+      "branch": 0
+    },
+    {
+      "from": 8,
+      "to": 9,
+      "branch": 0
+    },
+    {
+      "from": 9,
+      "to": 10,
+      "branch": 0
+    },
+    {
+      "from": 9,
+      "to": 11,
+      "branch": 1
+    },
+    {
+      "from": 11,
+      "to": 12,
+      "branch": 0
+    }
+  ]
+}

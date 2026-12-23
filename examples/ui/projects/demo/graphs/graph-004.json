@@ -1,0 +1,491 @@
+{
+  "name": "Data And Parameters",
+  "remark": "数据 + 参数排查：同一套滤波参数上午好用、下午分割不稳时，先确认是数据变了还是参数假设破了；按距离或扫描线分段看保留率和点数，分段统计 SOR，必要时收紧 ROI 排掉窗光和背景。不要上自适应算法，先把参数适用域写进 README。验收看两帧件数差 ≤1、配准残差变化 <20%。",
+  "nodes": [
+    {
+      "id": 0,
+      "type": "pcl.io.reader",
+      "name": "Frame A Reader",
+      "remark": "Clean frame with about 2 percent flyers.",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "frame-a-in.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 120.0
+      }
+    },
+    {
+      "id": 1,
+      "type": "pcl.filter.statistical_outlier_removal",
+      "name": "Frame A SOR",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        },
+        {
+          "name": "mean_k",
+          "valueType": "int",
+          "value": 30
+        },
+        {
+          "name": "stddev_mul_thresh",
+          "valueType": "double",
+          "value": 1.0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 60.0
+      }
+    },
+    {
+      "id": 2,
+      "type": "pcl.tool.retention_ratio",
+      "name": "Retention A",
+      "properties": [],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 760.0,
+        "y": 60.0
+      }
+    },
+    {
+      "id": 3,
+      "type": "Compare",
+      "name": "Compare A",
+      "properties": [
+        {
+          "name": "operator",
+          "valueType": "enum",
+          "value": "ge"
+        },
+        {
+          "name": "threshold",
+          "valueType": "double",
+          "value": 0.85
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1080.0,
+        "y": 60.0
+      }
+    },
+    {
+      "id": 4,
+      "type": "pcl.io.reader",
+      "name": "Frame B Reader",
+      "remark": "Corrupted frame with about 40 percent flyers.",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "frame-b-in.pcd"
+        },
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [],
+      "position": {
+        "x": 80.0,
+        "y": 360.0
+      }
+    },
+    {
+      "id": 5,
+      "type": "pcl.filter.statistical_outlier_removal",
+      "name": "Frame B SOR",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        },
+        {
+          "name": "mean_k",
+          "valueType": "int",
+          "value": 30
+        },
+        {
+          "name": "stddev_mul_thresh",
+          "valueType": "double",
+          "value": 1.0
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 420.0,
+        "y": 300.0
+      }
+    },
+    {
+      "id": 6,
+      "type": "pcl.tool.retention_ratio",
+      "name": "Retention B",
+      "properties": [],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 760.0,
+        "y": 300.0
+      }
+    },
+    {
+      "id": 7,
+      "type": "Compare",
+      "name": "Compare B",
+      "properties": [
+        {
+          "name": "operator",
+          "valueType": "enum",
+          "value": "ge"
+        },
+        {
+          "name": "threshold",
+          "valueType": "double",
+          "value": 0.85
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1080.0,
+        "y": 300.0
+      }
+    },
+    {
+      "id": 8,
+      "type": "BoolAnd",
+      "name": "Both In Domain",
+      "properties": [],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1400.0,
+        "y": 180.0
+      }
+    },
+    {
+      "id": 9,
+      "type": "BranchNode",
+      "name": "Parameter Domain Branch",
+      "remark": "True: both frames keep their points; the parameter set still applies.",
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 1700.0,
+        "y": 180.0
+      }
+    },
+    {
+      "id": 10,
+      "type": "pcl.io.merge",
+      "name": "Merge Frames",
+      "properties": [
+        {
+          "name": "point_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        },
+        {
+          "index": 1,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2020.0,
+        "y": 100
+      }
+    },
+    {
+      "id": 11,
+      "type": "pcl.io.writer",
+      "name": "Merged Writer",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "frames-merged.pcd"
+        },
+        {
+          "name": "input_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2340.0,
+        "y": 100
+      }
+    },
+    {
+      "id": 12,
+      "type": "pcl.io.writer",
+      "name": "Frame B Writer",
+      "remark": "False: inspect the data before trusting the old parameter set.",
+      "properties": [
+        {
+          "name": "path",
+          "valueType": "string",
+          "value": "frame-b-sor.pcd"
+        },
+        {
+          "name": "input_type",
+          "valueType": "enum",
+          "value": "xyz"
+        }
+      ],
+      "inputs": [
+        {
+          "index": 0,
+          "presentation": "port"
+        }
+      ],
+      "position": {
+        "x": 2020.0,
+        "y": 320.0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": 0,
+      "out": 0,
+      "to": 1,
+      "in": 0
+    },
+    {
+      "from": 0,
+      "out": 0,
+      "to": 2,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 2,
+      "in": 1
+    },
+    {
+      "from": 2,
+      "out": 0,
+      "to": 3,
+      "in": 0
+    },
+    {
+      "from": 4,
+      "out": 0,
+      "to": 5,
+      "in": 0
+    },
+    {
+      "from": 4,
+      "out": 0,
+      "to": 6,
+      "in": 0
+    },
+    {
+      "from": 5,
+      "out": 0,
+      "to": 6,
+      "in": 1
+    },
+    {
+      "from": 6,
+      "out": 0,
+      "to": 7,
+      "in": 0
+    },
+    {
+      "from": 3,
+      "out": 0,
+      "to": 8,
+      "in": 0
+    },
+    {
+      "from": 7,
+      "out": 0,
+      "to": 8,
+      "in": 1
+    },
+    {
+      "from": 8,
+      "out": 0,
+      "to": 9,
+      "in": 0
+    },
+    {
+      "from": 1,
+      "out": 0,
+      "to": 10,
+      "in": 0
+    },
+    {
+      "from": 5,
+      "out": 0,
+      "to": 10,
+      "in": 1
+    },
+    {
+      "from": 10,
+      "out": 0,
+      "to": 11,
+      "in": 0
+    },
+    {
+      "from": 5,
+      "out": 0,
+      "to": 12,
+      "in": 0
+    }
+  ],
+  "controlEdges": [
+    {
+      "from": 0,
+      "to": 1,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 2,
+      "branch": 0
+    },
+    {
+      "from": 1,
+      "to": 2,
+      "branch": 0
+    },
+    {
+      "from": 2,
+      "to": 3,
+      "branch": 0
+    },
+    {
+      "from": 4,
+      "to": 5,
+      "branch": 0
+    },
+    {
+      "from": 4,
+      "to": 6,
+      "branch": 0
+    },
+    {
+      "from": 5,
+      "to": 6,
+      "branch": 0
+    },
+    {
+      "from": 6,
+      "to": 7,
+      "branch": 0
+    },
+    {
+      "from": 3,
+      "to": 8,
+      "branch": 0
+    },
+    {
+      "from": 7,
+      "to": 8,
+      "branch": 0
+    },
+    {
+      "from": 8,
+      "to": 9,
+      "branch": 0
+    },
+    {
+      "from": 9,
+      "to": 10,
+      "branch": 0
+    },
+    {
+      "from": 10,
+      "to": 11,
+      "branch": 0
+    },
+    {
+      "from": 9,
+      "to": 12,
+      "branch": 1
+    }
+  ]
+}

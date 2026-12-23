@@ -14,12 +14,7 @@ CMakeUserPresets.json
 out/
 build/
 logs/
-examples/ui/projects/registration/chef.pcd
-examples/ui/projects/registration/source.pcd
-examples/ui/projects/registration/target.pcd
-examples/ui/projects/registration/aligned.pcd
-examples/ui/projects/registration/points.pcd
-examples/ui/projects/registration/out.pcd
+examples/ui/projects/demo/*.pcd
 tests/filter_scene/filter-project/*.pcd
 tests/filter_scene/filter-project/output/
 docs/node-categories.original.md

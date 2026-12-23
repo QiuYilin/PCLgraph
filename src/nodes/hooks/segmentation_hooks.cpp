@@ -13,10 +13,12 @@
 #include <pcl/point_types.h>
 #include <pcl/sample_consensus/method_types.h>
 #include <pcl/sample_consensus/model_types.h>
+#include <pcl/segmentation/extract_clusters.h>
 #include <pcl/segmentation/sac_segmentation.h>
 #include <taskgraph/Error.hpp>
 
 #include "helpers.hpp"
+#include "pclgraph/double_data.hpp"
 #include "pclgraph/indices_data.hpp"
 #include "pclgraph/model_coefficients_data.hpp"
 
@@ -97,6 +99,55 @@ void ComputeSacSegmentation(PclComputeContext& ctx) {
         SacSegment<PointT>(ctx, *cloud, model_type, method, threshold,
                            max_iterations, optimize, negative);
       });
+}
+
+void ComputeEuclideanClusterExtraction(PclComputeContext& ctx) {
+  const auto cloud = RequireCloud(ctx, 0, "EuclideanCluster");
+  if (cloud->desc() == nullptr || cloud->desc()->id != kPointTypeXyz) {
+    throw tg::NodeError("EuclideanCluster: input must be a PointXYZ cloud");
+  }
+  const auto input = cloud->as<pcl::PointXYZ>();
+  if (input == nullptr) {
+    throw tg::NodeError("EuclideanCluster: input must be a PointXYZ cloud");
+  }
+
+  const double tolerance = ctx.GetDouble("cluster_tolerance");
+  const int min_size = std::max(1, ctx.GetInt("min_cluster_size"));
+  const int max_size = std::max(min_size, ctx.GetInt("max_cluster_size"));
+
+  pcl::EuclideanClusterExtraction<pcl::PointXYZ> extraction;
+  extraction.setInputCloud(input);
+  extraction.setClusterTolerance(tolerance);
+  extraction.setMinClusterSize(min_size);
+  extraction.setMaxClusterSize(max_size);
+
+  std::vector<pcl::PointIndices> clusters;
+  extraction.extract(clusters);
+
+  // 欧氏聚类输出顺序不稳定；按点数选最大簇，等大时取首索引更小者保证可重复。
+  pcl::Indices largest;
+  std::size_t largest_size = 0;
+  bool found = false;
+  for (const pcl::PointIndices& cluster : clusters) {
+    if (cluster.indices.empty()) {
+      continue;
+    }
+    const bool bigger = cluster.indices.size() > largest_size;
+    const bool same_size_smaller_first =
+        cluster.indices.size() == largest_size && !largest.empty() &&
+        cluster.indices.front() < largest.front();
+    if (!found || bigger || same_size_smaller_first) {
+      largest = cluster.indices;
+      largest_size = cluster.indices.size();
+      found = true;
+    }
+  }
+
+  ctx.outputs[0] = std::make_shared<IndicesData>(std::move(largest));
+  ctx.outputs[1] = std::make_shared<DoubleData>(
+      static_cast<double>(clusters.size()));
+  ctx.outputs[2] =
+      std::make_shared<DoubleData>(static_cast<double>(largest_size));
 }
 
 }  // namespace pg::hooks

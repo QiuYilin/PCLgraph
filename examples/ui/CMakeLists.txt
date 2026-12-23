@@ -33,7 +33,8 @@ elseif(NOT EXISTS "${_pclgraph_demo_pcd}")
 endif()
 message(STATUS "PCLgraph UI demo sample: ${_pclgraph_demo_pcd}")
 
-add_executable(pclgraph-ui-example main.cpp point_cloud_view.cpp)
+add_executable(pclgraph-ui-example main.cpp point_cloud_view.cpp
+               troubleshooting_data.cpp)
 target_compile_definitions(pclgraph-ui-example PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
 target_link_libraries(pclgraph-ui-example PRIVATE
   pclgraph::Nodes
@@ -69,26 +70,43 @@ if(_pclgraph_demo_pcd_download_target)
 endif()
 
 # 模板留在源码树；运行时只打开 exe 旁副本，避免改写污染 Git。
+# 一个 demo 工程含配准图与四张排查图；复制后清掉上次运行生成的 PCD。
 add_custom_command(
   TARGET pclgraph-ui-example
   POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory
-          "${CMAKE_CURRENT_SOURCE_DIR}/projects/registration"
-          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/registration"
+          "${CMAKE_CURRENT_SOURCE_DIR}/projects/demo"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo"
   COMMAND ${CMAKE_COMMAND} -E rm -f
-          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/registration/points.pcd"
-          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/registration/out.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/source.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/target.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/aligned.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/points.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/out.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/roi-in.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/denoise-in.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/thin-wall-in.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/frame-a-in.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/frame-b-in.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/roi-voxel.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/roi-tight.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/roi-clean.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/denoise-hole.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/denoise-sor.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/denoise-ror.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/thin-wall-uniform.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/thin-wall-roi.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/frames-merged.pcd"
+          "$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/frame-b-sor.pcd"
   COMMAND ${CMAKE_COMMAND}
           "-DSOURCE=${_pclgraph_demo_pcd}"
-          "-DDEST=$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/registration/chef.pcd"
+          "-DDEST=$<TARGET_FILE_DIR:pclgraph-ui-example>/projects/demo/chef.pcd"
           -P "${CMAKE_CURRENT_SOURCE_DIR}/copy_demo_pcd.cmake"
-  COMMENT "Copy pclgraph-ui-example registration project and sample PCD"
+  COMMENT "Copy pclgraph-ui-example demo project and sample PCD"
 )
 
 # PATH 跟工具链的安装树走：Debug 用 debug/bin，其余配置用 bin。
-add_test(NAME pclgraph_ui_registration_check
+add_test(NAME pclgraph_ui_demo_check
   COMMAND ${CMAKE_COMMAND} -E env
     "PATH=$<IF:$<CONFIG:Debug>,${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/debug/bin,${VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}/bin>;${CMAKE_BINARY_DIR}/bin/$<CONFIG>;$ENV{PATH}"
     $<TARGET_FILE:pclgraph-ui-example> --check)
-set_tests_properties(pclgraph_ui_registration_check PROPERTIES
-  SKIP_RETURN_CODE 77)

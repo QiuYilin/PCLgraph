@@ -26,6 +26,7 @@
 #include <vector>
 
 #include "point_cloud_view.hpp"
+#include "troubleshooting_data.hpp"
 
 namespace {
 
@@ -38,12 +39,31 @@ constexpr const char* kTargetKeypointNodeName = "Target ISS3D";
 constexpr const char* kAppConfigName = "pclgraph";
 constexpr int kSkipReturnCode = 77;
 constexpr const char* kProjectsDirName = "projects";
-constexpr const char* kRegistrationProjectDirName = "registration";
+constexpr const char* kDemoProjectDirName = "demo";
 constexpr const char* kPrepareFileName = "prepare.txt";
+constexpr const char* kPrepareDemo = "demo";
 constexpr const char* kPrepareRegistration = "registration";
+constexpr const char* kPrepareTroubleshooting = "troubleshooting";
 constexpr const char* kFilterTypePrefix = "pcl.filter.";
 constexpr const char* kReaderTypeId = "pcl.io.reader";
 constexpr const char* kWriterTypeId = "pcl.io.writer";
+constexpr const char* kEuclideanClusterTypeId =
+    "pcl.segmentation.euclidean_cluster_extraction";
+
+constexpr const char* kRoiTightPcdName = "roi-tight.pcd";
+constexpr const char* kCoarseClusterNodeName = "Coarse Cluster";
+constexpr const char* kTightClusterNodeName = "Tight Cluster";
+constexpr const char* kDenoiseRetentionNodeName = "SOR Retention";
+constexpr const char* kDenoiseSorPcdName = "denoise-sor.pcd";
+constexpr const char* kUniformSamplingNodeName = "Uniform Sampling";
+constexpr const char* kThinWallUniformPcdName = "thin-wall-uniform.pcd";
+constexpr const char* kRetentionANodeName = "Retention A";
+constexpr const char* kRetentionBNodeName = "Retention B";
+constexpr const char* kFrameBSorPcdName = "frame-b-sor.pcd";
+constexpr double kStuckClusterCount = 2.0;
+constexpr double kMinimumDenoiseRetention = 0.9;
+constexpr double kMinimumFrameRetention = 0.85;
+constexpr double kClusterCountEpsilon = 1.0e-6;
 
 constexpr float kDemoExtent = 1.0f;
 constexpr float kHalfSpan = 0.5f;
@@ -155,6 +175,38 @@ bool HasRegistrationCheck(const tg::Controller& project) {
     }
   }
   return has_target_reader && has_aligned_writer;
+}
+
+bool IsRegistrationGraph(const tg::Graph& graph) {
+  for (const auto& node : graph.getNodes()) {
+    if (node == nullptr || node->typeId() != kReaderTypeId) {
+      continue;
+    }
+    const auto algorithm =
+        std::dynamic_pointer_cast<pg::PclAlgorithmNode>(node);
+    if (algorithm == nullptr) {
+      continue;
+    }
+    const std::string name = FileName(algorithm->GetString("path"));
+    if (name == kSourcePcdName || name == kTargetPcdName) {
+      return true;
+    }
+  }
+  return false;
+}
+
+bool HasTroubleshootingCheck(const tg::Controller& project) {
+  for (const auto& graph : project.getGraphs()) {
+    if (graph == nullptr) {
+      continue;
+    }
+    for (const auto& node : graph->getNodes()) {
+      if (node != nullptr && node->typeId() == kEuclideanClusterTypeId) {
+        return true;
+      }
+    }
+  }
+  return false;
 }
 
 bool PrepareDemoData(const std::filesystem::path& demo_root,
@@ -397,8 +449,100 @@ bool RunRegistrationCheck(tg::Controller& project,
   return mean_error <= kMaxMeanAlignmentError;
 }
 
+std::shared_ptr<pg::DoubleData> NodeOutputDouble(tg::Controller& project,
+                                                 std::string_view node_name,
+                                                 unsigned int port) {
+  for (const std::shared_ptr<tg::Graph>& graph : project.getGraphs()) {
+    if (graph == nullptr) {
+      continue;
+    }
+    for (const std::shared_ptr<tg::Node>& node : graph->getNodes()) {
+      if (node == nullptr || std::string_view(node->getName()) != node_name) {
+        continue;
+      }
+      return std::dynamic_pointer_cast<pg::DoubleData>(
+          node->getOutPortData(port));
+    }
+  }
+  return nullptr;
+}
+
+bool ExpectFile(const std::filesystem::path& path, std::string& error) {
+  std::cout << "output: " << path.string()
+            << " (exists=" << std::filesystem::exists(path) << ")\n";
+  if (!std::filesystem::exists(path)) {
+    error = "missing troubleshooting output " + path.string();
+    return false;
+  }
+  return true;
+}
+
+bool RunTroubleshootingCheck(tg::Controller& project,
+                             const std::filesystem::path& project_root,
+                             std::string& error) {
+  const auto coarse =
+      NodeOutputDouble(project, kCoarseClusterNodeName, 1);
+  const auto tight = NodeOutputDouble(project, kTightClusterNodeName, 1);
+  if (coarse == nullptr || tight == nullptr) {
+    error = "missing Euclidean cluster count output";
+    return false;
+  }
+  std::cout << "clusters: coarse=" << coarse->value()
+            << " tight=" << tight->value() << '\n';
+  if (coarse->value() >= kStuckClusterCount) {
+    error = "coarse cluster tolerance already separates the boxes";
+    return false;
+  }
+  if (std::abs(tight->value() - kStuckClusterCount) > kClusterCountEpsilon) {
+    error = "tight cluster tolerance should split the two boxes";
+    return false;
+  }
+  if (!ExpectFile(project_root / kRoiTightPcdName, error)) {
+    return false;
+  }
+
+  const auto denoise_retention =
+      NodeOutputDouble(project, kDenoiseRetentionNodeName, 0);
+  if (denoise_retention == nullptr ||
+      denoise_retention->value() < kMinimumDenoiseRetention) {
+    error = "denoise retention below expected range";
+    return false;
+  }
+  std::cout << "denoise retention=" << denoise_retention->value() << '\n';
+  if (!ExpectFile(project_root / kDenoiseSorPcdName, error)) {
+    return false;
+  }
+
+  if (CountCloudPoints(project, kUniformSamplingNodeName) == 0u) {
+    error = "uniform sampling produced an empty thin-wall cloud";
+    return false;
+  }
+  if (!ExpectFile(project_root / kThinWallUniformPcdName, error)) {
+    return false;
+  }
+
+  const auto retention_a = NodeOutputDouble(project, kRetentionANodeName, 0);
+  const auto retention_b = NodeOutputDouble(project, kRetentionBNodeName, 0);
+  if (retention_a == nullptr || retention_b == nullptr) {
+    error = "missing frame retention output";
+    return false;
+  }
+  std::cout << "frame retention: a=" << retention_a->value()
+            << " b=" << retention_b->value() << '\n';
+  if (retention_a->value() < kMinimumFrameRetention) {
+    error = "frame A retention should stay inside the parameter domain";
+    return false;
+  }
+  if (retention_b->value() >= kMinimumFrameRetention) {
+    error = "frame B retention should fall outside the parameter domain";
+    return false;
+  }
+  return ExpectFile(project_root / kFrameBSorPcdName, error);
+}
+
 int RunCheck(tg::Controller& project,
-             const std::filesystem::path& project_root) {
+             const std::filesystem::path& project_root,
+             bool registration_ready) {
   std::cout << "project: " << project.projectName() << '\n';
   PrintGraphConnections(project);
   std::string connection_error;
@@ -410,8 +554,14 @@ int RunCheck(tg::Controller& project,
     if (graph == nullptr) {
       continue;
     }
+    if (!registration_ready && IsRegistrationGraph(*graph)) {
+      std::cout << "skip: " << graph->getName()
+                << " needs registration demo data\n";
+      continue;
+    }
     if (const auto error = project.tryRun(*graph)) {
-      std::cerr << "run failed: " << *error << '\n';
+      std::cerr << "run failed: " << graph->getName() << ": " << *error
+                << '\n';
       return 1;
     }
   }
@@ -419,8 +569,13 @@ int RunCheck(tg::Controller& project,
   PrintComputedClouds(project);
 
   std::string check_error;
-  if (HasRegistrationCheck(project) &&
+  if (registration_ready && HasRegistrationCheck(project) &&
       !RunRegistrationCheck(project, project_root, check_error)) {
+    return 1;
+  }
+  if (HasTroubleshootingCheck(project) &&
+      !RunTroubleshootingCheck(project, project_root, check_error)) {
+    std::cerr << "troubleshooting check failed: " << check_error << '\n';
     return 1;
   }
   return 0;
@@ -434,8 +589,7 @@ int main(int argc, char** argv) {
 
   const char* argv0 = argc > 0 ? argv[0] : nullptr;
   std::filesystem::path project_root =
-      ExecutableDirectory(argv0) / kProjectsDirName /
-      kRegistrationProjectDirName;
+      ExecutableDirectory(argv0) / kProjectsDirName / kDemoProjectDirName;
   bool check_mode = false;
 
   for (int index = 1; index < argc; ++index) {
@@ -462,8 +616,26 @@ int main(int argc, char** argv) {
   }
   std::string prepare_error;
   bool prepared = true;
-  if (prepare_mode == kPrepareRegistration) {
-    prepared = PrepareDemoData(project_root, prepare_error);
+  bool registration_ready = false;
+  if (prepare_mode == kPrepareDemo) {
+    // 一个工程同时含配准与排查图：配准数据缺失时仍跑排查图。
+    registration_ready = PrepareDemoData(project_root, prepare_error);
+    if (!registration_ready) {
+      std::cerr << "warning: registration demo data unavailable: "
+                << prepare_error << '\n';
+    }
+    std::string troubleshooting_error;
+    if (!pg::ui_demo::PrepareTroubleshootingData(project_root,
+                                                 troubleshooting_error)) {
+      prepared = false;
+      prepare_error = troubleshooting_error;
+    }
+  } else if (prepare_mode == kPrepareRegistration) {
+    registration_ready = PrepareDemoData(project_root, prepare_error);
+    prepared = registration_ready;
+  } else if (prepare_mode == kPrepareTroubleshooting) {
+    prepared =
+        pg::ui_demo::PrepareTroubleshootingData(project_root, prepare_error);
   }
   if (!prepared) {
     tg::logError("Demo data unavailable: {}", prepare_error);
@@ -481,7 +653,7 @@ int main(int argc, char** argv) {
   }
 
   if (check_mode) {
-    return RunCheck(project, project_root);
+    return RunCheck(project, project_root, registration_ready);
   }
 
   Ui ui(project, kAppConfigName);

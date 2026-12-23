@@ -1,5 +1,6 @@
 {
   "name": "Roi And Model Filters",
+  "remark": "ROI 与模型覆盖：直通、裁剪盒、条件移除、凸包裁剪，SAC 内点提取与投影、模型离群点去除，以及视锥裁剪。",
   "nodes": [
     {
       "id": 0,
@@ -13,8 +14,8 @@
         },
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 1
+          "valueType": "enum",
+          "value": "xyz"
         }
       ],
       "inputs": [],
@@ -35,8 +36,8 @@
         },
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 1
+          "valueType": "enum",
+          "value": "xyz"
         }
       ],
       "inputs": [],
@@ -57,8 +58,8 @@
         },
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 1
+          "valueType": "enum",
+          "value": "xyz"
         }
       ],
       "inputs": [],
@@ -79,8 +80,8 @@
         },
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 1
+          "valueType": "enum",
+          "value": "xyz"
         }
       ],
       "inputs": [],
@@ -96,13 +97,13 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "field_name",
-          "valueType": "int",
-          "value": 2
+          "valueType": "enum",
+          "value": "z"
         },
         {
           "name": "limit_min",
@@ -143,8 +144,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "min_x",
@@ -195,18 +196,18 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "field",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "x"
         },
         {
           "name": "op",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "gt"
         },
         {
           "name": "value",
@@ -232,13 +233,13 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "dim",
-          "valueType": "int",
-          "value": 1
+          "valueType": "enum",
+          "value": "3d"
         }
       ],
       "inputs": [
@@ -259,13 +260,13 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "dim",
-          "valueType": "int",
-          "value": 1
+          "valueType": "enum",
+          "value": "3d"
         },
         {
           "name": "crop_outside",
@@ -300,18 +301,18 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "model_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "plane"
         },
         {
           "name": "method",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "ransac"
         },
         {
           "name": "distance_threshold",
@@ -342,8 +343,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "negative",
@@ -378,8 +379,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "copy_all_data",
@@ -409,8 +410,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "threshold",
@@ -451,8 +452,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "max_iterations",
@@ -507,8 +508,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "horizontal_fov",
@@ -659,6 +660,93 @@
       "out": 1,
       "to": 14,
       "in": 1
+    }
+  ],
+  "controlEdges": [
+    {
+      "from": 0,
+      "to": 4,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 5,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 6,
+      "branch": 0
+    },
+    {
+      "from": 1,
+      "to": 7,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 8,
+      "branch": 0
+    },
+    {
+      "from": 7,
+      "to": 8,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 9,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 10,
+      "branch": 0
+    },
+    {
+      "from": 9,
+      "to": 10,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 11,
+      "branch": 0
+    },
+    {
+      "from": 9,
+      "to": 11,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 12,
+      "branch": 0
+    },
+    {
+      "from": 9,
+      "to": 12,
+      "branch": 0
+    },
+    {
+      "from": 2,
+      "to": 13,
+      "branch": 0
+    },
+    {
+      "from": 3,
+      "to": 13,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 14,
+      "branch": 0
+    },
+    {
+      "from": 13,
+      "to": 14,
+      "branch": 0
     }
   ]
 }

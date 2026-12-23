@@ -1918,6 +1918,107 @@ PclNodeDesc MakePclFilterVoxelGridOcclusionEstimationDesc() {
   return desc;
 }
 
+PclNodeDesc MakePclSegmentationEuclideanClusterExtractionDesc() {
+  PclNodeDesc desc;
+  desc.type_id = "pcl.segmentation.euclidean_cluster_extraction";
+  desc.caption = "Euclidean Cluster";
+  desc.category = "3D/segmentation";
+  desc.text.category_zh = "3D/分割";
+  desc.text.description_en = "Euclidean cluster extraction on PointXYZ; outputs the largest cluster indices, cluster count and largest size.";
+  desc.text.description_zh = "对 PointXYZ 点云做欧氏聚类；输出最大簇索引、簇数与最大簇点数。";
+  desc.text.documentation_url = "";
+  desc.inputs = {
+      PortSpec{"cloud", "cloud", PortTypeRule{PortTypeRuleKind::Fixed, "", "xyz", 0, PointTypeChoiceSource::Algorithm, false}, ""}
+  };
+  desc.outputs = {
+      PortSpec{"largest_indices", "largest_indices", PortTypeRule{PortTypeRuleKind::Indices, "", "", 0, PointTypeChoiceSource::Algorithm, false}, ""},
+      PortSpec{"cluster_count", "cluster_count", PortTypeRule{PortTypeRuleKind::Double, "", "", 0, PointTypeChoiceSource::Algorithm, false}, ""},
+      PortSpec{"largest_size", "largest_size", PortTypeRule{PortTypeRuleKind::Double, "", "", 0, PointTypeChoiceSource::Algorithm, false}, ""}
+  };
+  desc.properties = {
+      PropertySpec{"cluster_tolerance", tg::PropertyValue(0.02), pg::hooks::NumericHints(tg::PropertyEditor::Double, 1e-06, 1000000.0, 0.001, 6), PointTypeChoiceSource::None, false},
+      PropertySpec{"min_cluster_size", tg::PropertyValue(10), tg::PropertyHints{}, PointTypeChoiceSource::None, false},
+      PropertySpec{"max_cluster_size", tg::PropertyValue(250000), tg::PropertyHints{}, PointTypeChoiceSource::None, false}
+  };
+  desc.point_types = {"xyz"};
+  desc.primary_point_type_property = "";
+  desc.compute = &pg::hooks::ComputeEuclideanClusterExtraction;
+  return desc;
+}
+
+PclNodeDesc MakePclToolPointCountDesc() {
+  PclNodeDesc desc;
+  desc.type_id = "pcl.tool.point_count";
+  desc.caption = "Point Count";
+  desc.category = "3D/tool";
+  desc.text.category_zh = "3D/工具";
+  desc.text.description_en = "Count finite points in a PointXYZ cloud.";
+  desc.text.description_zh = "统计 PointXYZ 点云中的有限点数。";
+  desc.text.documentation_url = "";
+  desc.inputs = {
+      PortSpec{"cloud", "cloud", PortTypeRule{PortTypeRuleKind::Fixed, "", "xyz", 0, PointTypeChoiceSource::Algorithm, false}, ""}
+  };
+  desc.outputs = {
+      PortSpec{"count", "count", PortTypeRule{PortTypeRuleKind::Double, "", "", 0, PointTypeChoiceSource::Algorithm, false}, ""}
+  };
+  desc.properties = {
+      
+  };
+  desc.point_types = {};
+  desc.primary_point_type_property = "";
+  desc.compute = &pg::hooks::ComputePointCount;
+  return desc;
+}
+
+PclNodeDesc MakePclToolAxisExtentDesc() {
+  PclNodeDesc desc;
+  desc.type_id = "pcl.tool.axis_extent";
+  desc.caption = "Axis Extent";
+  desc.category = "3D/tool";
+  desc.text.category_zh = "3D/工具";
+  desc.text.description_en = "Axis-aligned extent of finite points on the selected axis.";
+  desc.text.description_zh = "按所选轴统计有限点的坐标跨度。";
+  desc.text.documentation_url = "";
+  desc.inputs = {
+      PortSpec{"cloud", "cloud", PortTypeRule{PortTypeRuleKind::Fixed, "", "xyz", 0, PointTypeChoiceSource::Algorithm, false}, ""}
+  };
+  desc.outputs = {
+      PortSpec{"extent", "extent", PortTypeRule{PortTypeRuleKind::Double, "", "", 0, PointTypeChoiceSource::Algorithm, false}, ""}
+  };
+  desc.properties = {
+      PropertySpec{"axis", tg::PropertyValue(2), pg::hooks::EnumHints({"x", "y", "z"}), PointTypeChoiceSource::None, false}
+  };
+  desc.point_types = {};
+  desc.primary_point_type_property = "";
+  desc.compute = &pg::hooks::ComputeAxisExtent;
+  return desc;
+}
+
+PclNodeDesc MakePclToolRetentionRatioDesc() {
+  PclNodeDesc desc;
+  desc.type_id = "pcl.tool.retention_ratio";
+  desc.caption = "Retention Ratio";
+  desc.category = "3D/tool";
+  desc.text.category_zh = "3D/工具";
+  desc.text.description_en = "Finite point count after filtering divided by the finite count before filtering.";
+  desc.text.description_zh = "滤波后有限点数除以滤波前有限点数。";
+  desc.text.documentation_url = "";
+  desc.inputs = {
+      PortSpec{"before", "before", PortTypeRule{PortTypeRuleKind::Fixed, "", "xyz", 0, PointTypeChoiceSource::Algorithm, false}, ""},
+      PortSpec{"after", "after", PortTypeRule{PortTypeRuleKind::Fixed, "", "xyz", 0, PointTypeChoiceSource::Algorithm, false}, ""}
+  };
+  desc.outputs = {
+      PortSpec{"ratio", "ratio", PortTypeRule{PortTypeRuleKind::Double, "", "", 0, PointTypeChoiceSource::Algorithm, false}, ""}
+  };
+  desc.properties = {
+      
+  };
+  desc.point_types = {};
+  desc.primary_point_type_property = "";
+  desc.compute = &pg::hooks::ComputeRetentionRatio;
+  return desc;
+}
+
 const std::deque<PclNodeDesc>& DescStorage() {
   static const std::deque<PclNodeDesc> storage = {
     MakePclIoReaderDesc(),
@@ -1969,7 +2070,11 @@ const std::deque<PclNodeDesc>& DescStorage() {
     MakePclFilterCropHullDesc(),
     MakePclFilterNormalRefinementDesc(),
     MakePclFilterVoxelGridCovarianceDesc(),
-    MakePclFilterVoxelGridOcclusionEstimationDesc()
+    MakePclFilterVoxelGridOcclusionEstimationDesc(),
+    MakePclSegmentationEuclideanClusterExtractionDesc(),
+    MakePclToolPointCountDesc(),
+    MakePclToolAxisExtentDesc(),
+    MakePclToolRetentionRatioDesc()
   };
   return storage;
 }

@@ -81,11 +81,14 @@ PclAlgorithmNode::PclAlgorithmNode(const PclNodeDesc* desc) : _desc(desc) {
       hints.editor = tg::PropertyEditor::Enum;
       hints.placement = tg::PropertyPlacement::Port;
       hints.choices.clear();
+      hints.choice_ids.clear();
       if (spec.with_auto) {
         hints.choices.emplace_back("Auto");
+        hints.choice_ids.emplace_back("auto");
       }
       for (const PointTypeDesc* type : TypesFor(spec.choices)) {
         hints.choices.push_back(type->display_name);
+        hints.choice_ids.push_back(type->id);
       }
     }
     addProperty(std::string(spec.name), spec.default_value, std::move(hints));

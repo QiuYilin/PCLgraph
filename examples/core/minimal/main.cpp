@@ -63,6 +63,13 @@ int main() {
     return EXIT_FAILURE;
   }
 
+  // 数据边不参与调度：每条数据边都要有对应的控制边才能运行。
+  if (!graph->connectControl(reader, grid) ||
+      !graph->connectControl(grid, sink)) {
+    std::cerr << "failed to connect control edges\n";
+    return EXIT_FAILURE;
+  }
+
   if (const auto run_error = project.tryRun(*graph)) {
     std::cerr << "run failed: " << *run_error << '\n';
     return EXIT_FAILURE;

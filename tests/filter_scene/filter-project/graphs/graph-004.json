@@ -1,5 +1,6 @@
 {
   "name": "Specialized Type Filters",
+  "remark": "专用点类型覆盖：VoxelGridLabel 对 XYZRGBL 点云下采样并保留 label 字段。",
   "nodes": [
     {
       "id": 0,
@@ -13,8 +14,8 @@
         },
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 6
+          "valueType": "enum",
+          "value": "xyzrgbl"
         }
       ],
       "inputs": [],
@@ -30,8 +31,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyzrgbl"
         },
         {
           "name": "leaf_x",
@@ -77,6 +78,13 @@
       "out": 0,
       "to": 1,
       "in": 0
+    }
+  ],
+  "controlEdges": [
+    {
+      "from": 0,
+      "to": 1,
+      "branch": 0
     }
   ]
 }

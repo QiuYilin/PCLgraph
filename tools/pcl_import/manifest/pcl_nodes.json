@@ -1302,6 +1302,85 @@
       ],
       "primary_point_type_property": "point_type",
       "compute": "hook:voxel_grid_occlusion_estimation"
+    },
+    {
+      "type_id": "pcl.segmentation.euclidean_cluster_extraction",
+      "caption": "Euclidean Cluster",
+      "module": "segmentation",
+      "description_en": "Euclidean cluster extraction on PointXYZ; outputs the largest cluster indices, cluster count and largest size.",
+      "description_zh": "对 PointXYZ 点云做欧氏聚类；输出最大簇索引、簇数与最大簇点数。",
+      "pcl": {"header": "pcl/segmentation/extract_clusters.h", "class": "pcl::EuclideanClusterExtraction", "family": "segmentation"},
+      "point_types": ["xyz"],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "fixed:xyz"}
+      ],
+      "outputs": [
+        {"id": "largest_indices", "caption": "largest_indices", "type": "fixed:indices"},
+        {"id": "cluster_count", "caption": "cluster_count", "type": "fixed:double"},
+        {"id": "largest_size", "caption": "largest_size", "type": "fixed:double"}
+      ],
+      "properties": [
+        {"name": "cluster_tolerance", "kind": "double", "default": 0.02,
+         "hints": {"editor": "double", "min": 0.000001, "max": 1.0e6, "step": 0.001, "decimals": 6},
+         "setter": {"method": "setClusterTolerance", "arg": 0, "cast": "double"}},
+        {"name": "min_cluster_size", "kind": "int", "default": 10,
+         "setter": {"method": "setMinClusterSize", "arg": 0, "cast": "int"}},
+        {"name": "max_cluster_size", "kind": "int", "default": 250000,
+         "setter": {"method": "setMaxClusterSize", "arg": 0, "cast": "int"}}
+      ],
+      "compute": "hook:euclidean_cluster_extraction"
+    },
+    {
+      "type_id": "pcl.tool.point_count",
+      "caption": "Point Count",
+      "module": "tool",
+      "description_en": "Count finite points in a PointXYZ cloud.",
+      "description_zh": "统计 PointXYZ 点云中的有限点数。",
+      "point_types": [],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "fixed:xyz"}
+      ],
+      "outputs": [
+        {"id": "count", "caption": "count", "type": "fixed:double"}
+      ],
+      "properties": [],
+      "compute": "hook:point_count"
+    },
+    {
+      "type_id": "pcl.tool.axis_extent",
+      "caption": "Axis Extent",
+      "module": "tool",
+      "description_en": "Axis-aligned extent of finite points on the selected axis.",
+      "description_zh": "按所选轴统计有限点的坐标跨度。",
+      "point_types": [],
+      "inputs": [
+        {"id": "cloud", "caption": "cloud", "type": "fixed:xyz"}
+      ],
+      "outputs": [
+        {"id": "extent", "caption": "extent", "type": "fixed:double"}
+      ],
+      "properties": [
+        {"name": "axis", "kind": "enum", "default": 2,
+         "hints": {"choices": ["x", "y", "z"]}}
+      ],
+      "compute": "hook:axis_extent"
+    },
+    {
+      "type_id": "pcl.tool.retention_ratio",
+      "caption": "Retention Ratio",
+      "module": "tool",
+      "description_en": "Finite point count after filtering divided by the finite count before filtering.",
+      "description_zh": "滤波后有限点数除以滤波前有限点数。",
+      "point_types": [],
+      "inputs": [
+        {"id": "before", "caption": "before", "type": "fixed:xyz"},
+        {"id": "after", "caption": "after", "type": "fixed:xyz"}
+      ],
+      "outputs": [
+        {"id": "ratio", "caption": "ratio", "type": "fixed:double"}
+      ],
+      "properties": [],
+      "compute": "hook:retention_ratio"
     }
   ]
 }

@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -22,6 +23,7 @@
 #include <pclgraph/nodes/register_nodes.hpp>
 #include <pclgraph/pclgraph.hpp>
 #include <pclgraph/point_type.hpp>
+#include <taskgraph/ControlFlow.hpp>
 #include <taskgraph/Controller.hpp>
 #include <taskgraph/Error.hpp>
 #include <taskgraph/Graph.hpp>
@@ -1086,16 +1088,32 @@ TEST(CloudDataSummary, ReportsOrganizedGrid) {
   EXPECT_NE(text.find("organized 4x4"), std::string::npos) << text;
 }
 
-TEST_F(NodesTest, ComputeAndUpdateDataLogsCloudSummary) {
-  tg::clearLogRecords();
-  tg::SetLogConfig(tg::LogConfig{tg::LogLevel::Info, tg::kAllLogCategories});
+TEST_F(NodesTest, ExecuteLogsCloudSummary) {
+  const auto input_path = dir_ / "log_in.pcd";
+  ASSERT_TRUE(WriteXyzPcd(input_path));
+
+  auto reader = MakeNode("pcl.io.reader");
+  ASSERT_TRUE(SetProp(*reader, "path", input_path.string()));
+  reader->refreshPortTypes();
 
   auto grid = MakeNode("pcl.filter.voxel_grid");
   ASSERT_TRUE(SetProp(*grid, "leaf_x", 2.0));
   ASSERT_TRUE(SetProp(*grid, "leaf_y", 2.0));
   ASSERT_TRUE(SetProp(*grid, "leaf_z", 2.0));
-  grid->setInPortData(0, MakeXyzData());
-  grid->computeAndUpdateData();
+
+  tg::Controller controller;
+  auto graph = controller.createGraph("log");
+  auto start = std::make_shared<tg::StartNode>();
+  graph->addNode(start);
+  graph->addNode(reader);
+  graph->addNode(grid);
+  ASSERT_TRUE(graph->connect(reader->outputPort(0), grid->inputPort(0)));
+  ASSERT_TRUE(graph->connectControl(start, reader));
+  ASSERT_TRUE(graph->connectControl(reader, grid));
+
+  tg::clearLogRecords();
+  tg::SetLogConfig(tg::LogConfig{tg::LogLevel::Info, tg::kAllLogCategories});
+  controller.run(*graph);
 
   std::vector<tg::LogRecord> records;
   tg::copyLogRecordsSince(0, records);
@@ -1241,11 +1259,16 @@ TEST_F(NodesTest, TransformPointCloudValidatesTransform) {
 }
 
 TEST(DoubleData, ExposesTypeAndValue) {
+  static_assert(std::is_same_v<pg::DoubleData::Payload, double>);
   pg::DoubleData data;
   EXPECT_EQ(data.type().id, "double");
   EXPECT_EQ(data.type().name, "Double");
   data.setValue(0.25);
   EXPECT_DOUBLE_EQ(data.value(), 0.25);
+
+  tg::PropertyValue property_value;
+  ASSERT_TRUE(data.tryAsPropertyValue(property_value));
+  EXPECT_DOUBLE_EQ(std::get<double>(property_value), 0.25);
 }
 
 TEST_F(NodesTest, ConcatenateFieldsAddsNormals) {
@@ -1364,6 +1387,177 @@ TEST_F(NodesTest, CalcModelResoAveragesUnevenSpacing) {
       (static_cast<double>(kNearSpacing) + static_cast<double>(kFarSpacing)) /
       static_cast<double>(kGapCount);
   EXPECT_NEAR(value->value(), expected_mean, kMeanTolerance);
+}
+
+TEST_F(NodesTest, EuclideanClusterExtractionSplitsTwoGroups) {
+  auto cloud = std::make_shared<pcl::PointCloud<pcl::PointXYZ>>();
+  constexpr int kFirstGroup = 5;
+  constexpr int kSecondGroup = 4;
+  constexpr float kSpacing = 0.004f;
+  constexpr float kSecondOffset = 0.1f;
+  for (int i = 0; i < kFirstGroup; ++i) {
+    cloud->push_back(
+        pcl::PointXYZ{kSpacing * static_cast<float>(i), 0.0f, 0.0f});
+  }
+  for (int i = 0; i < kSecondGroup; ++i) {
+    cloud->push_back(
+        pcl::PointXYZ{kSecondOffset + kSpacing * static_cast<float>(i), 0.0f,
+                      0.0f});
+  }
+
+  auto node = MakeNode("pcl.segmentation.euclidean_cluster_extraction");
+  ASSERT_TRUE(SetProp(*node, "cluster_tolerance", 0.01));
+  ASSERT_TRUE(SetProp(*node, "min_cluster_size", 3));
+  ASSERT_TRUE(SetProp(*node, "max_cluster_size", 1000));
+  node->setInPortData(0, MakeCloudData(cloud));
+  node->compute();
+
+  const auto count =
+      std::dynamic_pointer_cast<pg::DoubleData>(node->getOutPortData(1));
+  const auto largest_size =
+      std::dynamic_pointer_cast<pg::DoubleData>(node->getOutPortData(2));
+  const auto indices =
+      std::dynamic_pointer_cast<pg::IndicesData>(node->getOutPortData(0));
+  ASSERT_NE(count, nullptr);
+  ASSERT_NE(largest_size, nullptr);
+  ASSERT_NE(indices, nullptr);
+  EXPECT_DOUBLE_EQ(count->value(), 2.0);
+  EXPECT_DOUBLE_EQ(largest_size->value(), static_cast<double>(kFirstGroup));
+  ASSERT_EQ(indices->indices().size(),
+            static_cast<std::size_t>(kFirstGroup));
+  for (const pcl::index_t index : indices->indices()) {
+    EXPECT_LT(static_cast<int>(index), kFirstGroup);
+  }
+}
+
+TEST_F(NodesTest, PointCountCountsFinitePoints) {
+  auto node = MakeNode("pcl.tool.point_count");
+  node->setInPortData(0, MakeXyzData());
+  node->compute();
+
+  const auto count =
+      std::dynamic_pointer_cast<pg::DoubleData>(node->getOutPortData(0));
+  ASSERT_NE(count, nullptr);
+  EXPECT_DOUBLE_EQ(count->value(), 12.0);
+}
+
+TEST_F(NodesTest, AxisExtentMeasuresThinWall) {
+  constexpr float kHalfThickness = 0.001f;
+  auto cloud = std::make_shared<pcl::PointCloud<pcl::PointXYZ>>();
+  for (float z : {-kHalfThickness, kHalfThickness}) {
+    for (int y = 0; y < 3; ++y) {
+      for (int x = 0; x < 3; ++x) {
+        cloud->push_back(
+            pcl::PointXYZ{static_cast<float>(x), static_cast<float>(y), z});
+      }
+    }
+  }
+
+  auto node = MakeNode("pcl.tool.axis_extent");
+  ASSERT_TRUE(SetProp(*node, "axis", 2));
+  node->setInPortData(0, MakeCloudData(cloud));
+  node->compute();
+
+  const auto extent =
+      std::dynamic_pointer_cast<pg::DoubleData>(node->getOutPortData(0));
+  ASSERT_NE(extent, nullptr);
+  EXPECT_NEAR(extent->value(), 0.002, 1.0e-6);
+
+  auto empty = MakeNode("pcl.tool.axis_extent");
+  empty->setInPortData(0, std::make_shared<pg::CloudData>(
+                              std::make_shared<pcl::PointCloud<pcl::PointXYZ>>(),
+                              pg::PointTypeRegistry::Instance().Find(
+                                  pg::kPointTypeXyz)));
+  EXPECT_THROW(empty->compute(), tg::NodeError);
+}
+
+TEST_F(NodesTest, RetentionRatioComparesFiniteCounts) {
+  auto before = std::make_shared<pcl::PointCloud<pcl::PointXYZ>>();
+  auto after = std::make_shared<pcl::PointCloud<pcl::PointXYZ>>();
+  constexpr int kBeforeCount = 10;
+  constexpr int kAfterCount = 4;
+  for (int i = 0; i < kBeforeCount; ++i) {
+    const pcl::PointXYZ point{0.01f * static_cast<float>(i), 0.0f, 0.0f};
+    before->push_back(point);
+    if (i < kAfterCount) {
+      after->push_back(point);
+    }
+  }
+
+  auto node = MakeNode("pcl.tool.retention_ratio");
+  node->setInPortData(0, MakeCloudData(before));
+  node->setInPortData(1, MakeCloudData(after));
+  node->compute();
+
+  const auto ratio =
+      std::dynamic_pointer_cast<pg::DoubleData>(node->getOutPortData(0));
+  ASSERT_NE(ratio, nullptr);
+  EXPECT_DOUBLE_EQ(ratio->value(),
+                   static_cast<double>(kAfterCount) /
+                       static_cast<double>(kBeforeCount));
+
+  auto empty_before = MakeNode("pcl.tool.retention_ratio");
+  empty_before->setInPortData(
+      0, std::make_shared<pg::CloudData>(
+             std::make_shared<pcl::PointCloud<pcl::PointXYZ>>(),
+             pg::PointTypeRegistry::Instance().Find(pg::kPointTypeXyz)));
+  empty_before->setInPortData(1, MakeCloudData(after));
+  EXPECT_THROW(empty_before->compute(), tg::NodeError);
+}
+
+TEST_F(NodesTest, ControlFlowBranchSelectsWriter) {
+  const auto input_path = dir_ / "branch_in.pcd";
+  const auto then_path = dir_ / "branch_then.pcd";
+  const auto else_path = dir_ / "branch_else.pcd";
+  ASSERT_TRUE(WriteXyzPcd(input_path));
+
+  auto reader = MakeNode("pcl.io.reader");
+  ASSERT_TRUE(SetProp(*reader, "path", input_path.string()));
+  reader->refreshPortTypes();
+
+  auto count = MakeNode("pcl.tool.point_count");
+  using Compare = tg::Compare<pg::DoubleData>;
+  auto compare = std::make_shared<Compare>();
+  ASSERT_TRUE(SetProp(*compare, Compare::kThresholdProperty, 10.0));
+  ASSERT_TRUE(
+      SetProp(*compare, Compare::kOperatorProperty, Compare::kOpGreater));
+  auto branch = std::make_shared<tg::BranchNode>();
+
+  auto then_writer = MakeNode("pcl.io.writer");
+  ASSERT_TRUE(SetProp(*then_writer, "path", then_path.string()));
+  ASSERT_TRUE(SetProp(*then_writer, "input_type", 0));
+  auto else_writer = MakeNode("pcl.io.writer");
+  ASSERT_TRUE(SetProp(*else_writer, "path", else_path.string()));
+  ASSERT_TRUE(SetProp(*else_writer, "input_type", 0));
+
+  tg::Controller controller;
+  auto graph = controller.createGraph("branch");
+  auto start = std::make_shared<tg::StartNode>();
+  graph->addNode(start);
+  graph->addNode(reader);
+  graph->addNode(count);
+  graph->addNode(compare);
+  graph->addNode(branch);
+  graph->addNode(then_writer);
+  graph->addNode(else_writer);
+
+  ASSERT_TRUE(graph->connect(reader->outputPort(0), count->inputPort(0)));
+  ASSERT_TRUE(graph->connect(count->outputPort(0), compare->inputPort(0)));
+  ASSERT_TRUE(graph->connect(compare->outputPort(0), branch->inputPort(0)));
+  ASSERT_TRUE(graph->connect(reader->outputPort(0), then_writer->inputPort(0)));
+  ASSERT_TRUE(graph->connect(reader->outputPort(0), else_writer->inputPort(0)));
+
+  ASSERT_TRUE(graph->connectControl(start, reader));
+  ASSERT_TRUE(graph->connectControl(reader, count));
+  ASSERT_TRUE(graph->connectControl(count, compare));
+  ASSERT_TRUE(graph->connectControl(compare, branch));
+  ASSERT_TRUE(graph->connectControl(branch->then_out, then_writer));
+  ASSERT_TRUE(graph->connectControl(branch->else_out, else_writer));
+
+  controller.run(*graph);
+
+  EXPECT_TRUE(std::filesystem::exists(then_path));
+  EXPECT_FALSE(std::filesystem::exists(else_path));
 }
 
 TEST_F(NodesTest, SacIaAlignsPointClouds) {
@@ -1628,6 +1822,20 @@ TEST_F(NodesTest, RegistersNodeTypes) {
   EXPECT_TRUE(controller.hasNodeType("pcl.filter.normal_space_sampling"));
   EXPECT_TRUE(controller.hasNodeType("pcl.registration.fpcs"));
   EXPECT_TRUE(controller.hasNodeType("pcl.registration.icp_point_to_plane"));
+  EXPECT_TRUE(
+      controller.hasNodeType("pcl.segmentation.euclidean_cluster_extraction"));
+  EXPECT_TRUE(controller.hasNodeType("pcl.tool.point_count"));
+  EXPECT_TRUE(controller.hasNodeType("pcl.tool.axis_extent"));
+  EXPECT_TRUE(controller.hasNodeType("pcl.tool.retention_ratio"));
+
+  EXPECT_TRUE(controller.hasNodeType("StartNode"));
+  EXPECT_TRUE(controller.hasNodeType("BranchNode"));
+  EXPECT_TRUE(controller.hasNodeType("ForLoopNode"));
+  EXPECT_TRUE(controller.hasNodeType("WhileLoopNode"));
+  EXPECT_TRUE(controller.hasNodeType("Compare"));
+  EXPECT_TRUE(controller.hasNodeType("BoolAnd"));
+  EXPECT_TRUE(controller.hasNodeType("BoolOr"));
+  EXPECT_TRUE(controller.hasNodeType("BoolNot"));
 
   EXPECT_EQ(CategoryOf(controller, "pcl.io.reader"), pg::kCategoryIo);
   EXPECT_EQ(CategoryOf(controller, "pcl.io.writer"), pg::kCategoryIo);
@@ -1645,6 +1853,8 @@ TEST_F(NodesTest, RegistersNodeTypes) {
   EXPECT_EQ(CategoryOf(controller, "pcl.registration.ndt"),
             pg::kCategoryRegistration);
   EXPECT_EQ(CategoryOf(controller, "pcl.tool.convert"), pg::kCategoryTool);
+  EXPECT_EQ(CategoryOf(controller, "pcl.tool.point_count"), "3D/tool");
+  EXPECT_EQ(CategoryOf(controller, "BranchNode"), "Flow");
 
   for (const auto& type : controller.nodeTypes()) {
     EXPECT_FALSE(type.caption.empty()) << type.type_id;
@@ -1713,11 +1923,16 @@ TEST_F(NodesTest, RunsReaderGridWriterGraph) {
 
   tg::Controller controller;
   auto graph = controller.createGraph("run");
+  auto start = std::make_shared<tg::StartNode>();
+  graph->addNode(start);
   graph->addNode(reader);
   graph->addNode(grid);
   graph->addNode(writer);
   ASSERT_TRUE(graph->connect(reader->outputPort(0), grid->inputPort(0)));
   ASSERT_TRUE(graph->connect(grid->outputPort(0), writer->inputPort(0)));
+  ASSERT_TRUE(graph->connectControl(start, reader));
+  ASSERT_TRUE(graph->connectControl(reader, grid));
+  ASSERT_TRUE(graph->connectControl(grid, writer));
 
   controller.run(*graph);
   EXPECT_TRUE(std::filesystem::exists(output_path));
@@ -1726,8 +1941,8 @@ TEST_F(NodesTest, RunsReaderGridWriterGraph) {
 TEST_F(NodesTest, LoadsDemoProject) {
   const std::filesystem::path source_root = PCLGRAPH_SOURCE_DIR;
   const std::filesystem::path source_project =
-      source_root / "examples" / "ui" / "projects" / "registration";
-  const std::filesystem::path project = dir_ / "registration";
+      source_root / "examples" / "ui" / "projects" / "demo";
+  const std::filesystem::path project = dir_ / "demo";
   std::error_code error;
   std::filesystem::copy(source_project, project,
                         std::filesystem::copy_options::recursive, error);
@@ -1738,9 +1953,12 @@ TEST_F(NodesTest, LoadsDemoProject) {
   tg::Controller controller;
   pg::RegisterPclNodes(controller);
   ASSERT_TRUE(controller.openProject(project));
-  ASSERT_EQ(controller.getGraphs().size(), 1u);
+  ASSERT_EQ(controller.getGraphs().size(), 5u);
   const auto& graph = controller.getGraphs().front();
-  EXPECT_EQ(graph->getNodes().size(), 16u);
+  // The legacy project has no Start node; the loader adds one and connects the
+  // two control roots, so the graph ends up with one extra node and two edges.
+  EXPECT_EQ(graph->getNodes().size(), 17u);
+  EXPECT_EQ(graph->remark().rfind("先用 FPFH", 0), 0u);
 
   std::size_t incoming_count = 0;
   bool found_grid = false;
@@ -1781,6 +1999,7 @@ TEST_F(NodesTest, LoadsDemoProject) {
   EXPECT_TRUE(found_convert);
   EXPECT_TRUE(found_source_reader);
   EXPECT_EQ(incoming_count, 21u);
+  EXPECT_EQ(graph->controlEdges().size(), 23u);
 }
 
 }  // namespace

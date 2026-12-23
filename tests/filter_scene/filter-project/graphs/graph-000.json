@@ -1,5 +1,6 @@
 {
   "name": "Sampling Filters",
+  "remark": "下采样覆盖：在一张 100 x 100 organized 合成点云上跑体素、均匀、最远点、随机、网格最小、局部最大、协方差与遮挡体素滤波。",
   "nodes": [
     {
       "id": 0,
@@ -14,8 +15,8 @@
         },
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 1
+          "valueType": "enum",
+          "value": "xyz"
         }
       ],
       "inputs": [],
@@ -31,8 +32,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "leaf_x",
@@ -73,8 +74,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "leaf_x",
@@ -110,8 +111,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "search_radius",
@@ -142,8 +143,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "sample",
@@ -174,8 +175,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "sample",
@@ -206,8 +207,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "resolution",
@@ -233,8 +234,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "radius",
@@ -260,8 +261,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "leaf_x",
@@ -307,8 +308,8 @@
       "properties": [
         {
           "name": "point_type",
-          "valueType": "int",
-          "value": 0
+          "valueType": "enum",
+          "value": "xyz"
         },
         {
           "name": "leaf_x",
@@ -392,6 +393,53 @@
       "out": 0,
       "to": 9,
       "in": 0
+    }
+  ],
+  "controlEdges": [
+    {
+      "from": 0,
+      "to": 1,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 2,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 3,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 4,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 5,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 6,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 7,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 8,
+      "branch": 0
+    },
+    {
+      "from": 0,
+      "to": 9,
+      "branch": 0
     }
   ]
 }

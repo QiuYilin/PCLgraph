@@ -138,6 +138,8 @@ _point_type_index = static_cast<int>(getProperties().size()) - 1;
 
 Return `_point_type_index` from `portTypeProperty()` for the port that uses it.
 
+Enum properties need both `hints.choices` and an aligned `hints.choice_ids`: same length, every id non-empty and unique. taskgraph stores the id (`valueType` `enum`, `fileVersion` 6) instead of the in-process index. `PointTypeHints` and `pg::hooks::EnumHints` fill the ids already; for a hand-written enum use `pg::ChoiceIdForLabel(label)` or your own stable ids. `addProperty` throws when the two lists do not align or the initial index is out of range.
+
 ## Registration
 
 Register built-in PCL nodes first, then any custom types:

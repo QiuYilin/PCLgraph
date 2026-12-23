@@ -3,7 +3,7 @@
     {
       "kind": "git",
       "repository": "https://github.com/QiuYilin/vcpkg-registry",
-      "baseline": "74428ecd14ea29fec199469b1eec8c276595c358",
+      "baseline": "3e3a3c6dbf44d15e54e5d871d32f75471f284a9e",
       "packages": ["imgui-vtk", "taskflow", "taskgraph"]
     }
   ]

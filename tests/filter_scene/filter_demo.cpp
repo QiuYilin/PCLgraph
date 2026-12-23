@@ -612,6 +612,10 @@ bool CheckConnections(const tg::Controller& project, bool require_filter_scene,
     if (!require_filter_scene) {
       continue;
     }
+    if (graph->remark().empty()) {
+      error = graph->getName() + " has no graph remark";
+      return false;
+    }
     bool matched = false;
     for (const ExpectedGraphConnections& expected : kExpectedGraphConnections) {
       if (graph->getName() == expected.graph) {

@@ -59,3 +59,7 @@ the PCL module.
 | `pcl.filter.normal_refinement` | NormalRefinement | 3D/filters/other | 3D/滤波/其他 | 迭代细化已有点法线；内部用 kNN 建立邻域。 |
 | `pcl.filter.voxel_grid_covariance` | VoxelGridCovariance | 3D/filters/sampling | 3D/滤波/采样 | 带协方差的体素结构；输出满足最小点数的体素质心云。 |
 | `pcl.filter.voxel_grid_occlusion_estimation` | VoxelGridOcclusionEstimation | 3D/filters/sampling | 3D/滤波/采样 | 按体素判定遮挡：输出体素过滤点云与遮挡体素数量。 |
+| `pcl.segmentation.euclidean_cluster_extraction` | Euclidean Cluster | 3D/segmentation | 3D/分割 | 对 PointXYZ 点云做欧氏聚类；输出最大簇索引、簇数与最大簇点数。 |
+| `pcl.tool.point_count` | Point Count | 3D/tool | 3D/工具 | 统计 PointXYZ 点云中的有限点数。 |
+| `pcl.tool.axis_extent` | Axis Extent | 3D/tool | 3D/工具 | 按所选轴统计有限点的坐标跨度。 |
+| `pcl.tool.retention_ratio` | Retention Ratio | 3D/tool | 3D/工具 | 滤波后有限点数除以滤波前有限点数。 |

@@ -22,17 +22,19 @@ PCLgraph 面向两类人：刚接触点云处理、希望可视化地搭流程�
 | --- | --- | --- |
 | `include/pclgraph/` | — | 公共头：点类型、算法注册表、`CloudData` / `TransformData` / `DoubleData`、节点声明。 |
 | `src/` | `pclgraph::Core` | 点类型注册表与算法分派；依赖 `taskgraph::Core` 和 `pcl_common`。 |
-| `src/nodes/` | `pclgraph::Nodes` | IO / Filter / Keypoints / Features / Registration / Tool 节点与 `RegisterPclNodes`。 |
+| `src/nodes/` | `pclgraph::Nodes` | IO / Filter / Keypoints / Features / Registration / Tool 节点、控制流节点与 `RegisterPclNodes`。 |
 | `src/smoke.cpp` | `pclgraph_smoke` | 链接 `pclgraph::Nodes` 的最小消费者。 |
 | `examples/core/` | — | `pclgraph-core-example`（最小 Reader → VoxelGrid → Writer 图）和 `pclgraph-custom-node-example`。 |
-| `examples/ui/` | — | `pclgraph-ui-example`：taskgraph ImGui 工作台 + registration 工程。 |
-| `tests/` | `pclgraph_tests`、`pclgraph-filter-scene-check` | core 与 nodes 的 gtest，以及 30 个 `pcl.filter.*` 的覆盖回归。 |
+| `examples/ui/` | — | `pclgraph-ui-example`：taskgraph ImGui 工作台 + 单个 demo 工程（配准 + 四张排查图）。 |
+| `tests/` | `pclgraph_tests`、`pclgraph-filter-scene-check` | core 与 nodes 的 gtest，以及 30 个 `pcl.filter.*` 的覆盖回归；UI 的 troubleshooting 检查在 `examples/ui`。 |
 
 依赖分层：`pclgraph::Nodes` → `pclgraph::Core` → `taskgraph::Core`；UI 示例另链 `taskgraph::Ui` 与 `imgui-vtk`。
 
 # 依赖
 
-C++17。推荐用 [vcpkg](https://github.com/microsoft/vcpkg) 安装依赖；自定义端口来自个人注册表 [QiuYilin/vcpkg-registry](https://github.com/QiuYilin/vcpkg-registry)。taskgraph 取注册表里的 `taskgraph[ui-imgui] >= 0.5.0`（ImGui 前端），并由它传递引入 `hello-imgui` 作为工作台运行器；taskflow 须为 **3.11.0**（最后一个可按 C++17 编译的版本，builtin 默认已是 4.x）。PCL 用 vcpkg 的 `pcl` port（Boost 为其传递依赖），测试用 `gtest`。UI 的三维点云视图用注册表里的 `imgui-vtk`，由它传递引入 VTK 9、gl3w 和 glfw3。
+C++17。推荐用 [vcpkg](https://github.com/microsoft/vcpkg) 安装依赖；自定义端口来自个人注册表 [QiuYilin/vcpkg-registry](https://github.com/QiuYilin/vcpkg-registry)。taskgraph 取注册表里的 `taskgraph[ui-imgui] >= 0.6.0`（ImGui 前端），并由它传递引入 `hello-imgui` 作为工作台运行器；taskflow 须为 **3.11.0**（最后一个可按 C++17 编译的版本，builtin 默认已是 4.x）。PCL 用 vcpkg 的 `pcl` port（Boost 为其传递依赖），测试用 `gtest`。UI 的三维点云视图用注册表里的 `imgui-vtk`，由它传递引入 VTK 9、gl3w 和 glfw3。
+
+控制流节点（`StartNode`、`BranchNode`、`Compare`、`BoolAnd/Or/Not`、循环）消费 `taskgraph/ControlFlow.hpp`，注册表里的 `0.6.0` 端口已包含该头文件。做 taskgraph 开发时仍可用本地检出：`-DPCLGRAPH_TASKGRAPH_DIR=<taskgraph checkout>`；PCLgraph 不复制、也不打补丁绕过 taskgraph。
 
 依赖可以按全局模式或清单模式安装。
 
@@ -79,6 +81,7 @@ cmake --build build --config Release
 | --- | --- | --- | --- |
 | `PCLGRAPH_BUILD_EXAMPLES` | `ON` / `OFF` | `ON` | 构建 core 示例；UI 为 `imgui` 时再构建 `pclgraph-ui-example`。 |
 | `PCLGRAPH_TASKGRAPH_UI` | `imgui` / `qt` / `none` | `none` | 只有 `imgui` 会构建 PCLgraph 的 UI 示例。 |
+| `PCLGRAPH_TASKGRAPH_DIR` | path | 空 | 用本地 taskgraph 源码检出代替 `find_package` 构建。 |
 | `PCLGRAPH_DEMO_PCD` | 文件路径 | 空 | 本地 `chef.pcd`；为空时在构建时下载 PCL 样例。 |
 | `PCLGRAPH_BUILD_DOCS` | `ON` / `OFF` | `OFF` | 用 Doxygen 生成 API 文档（`doc`）。 |
 
@@ -100,7 +103,7 @@ cmake --build build --target doc
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-`pclgraph_tests` 覆盖点类型注册表、`CloudData`、算法分派，以及 Reader 推断、滤波、`NormalEstimation` / `FPFH`、`ICP` / `NDT` / `SAC-IA` / `FPCS`、类型严格匹配、Reader → VoxelGrid → Writer 整图。UI 示例的 `--check` 不开窗口验证 registration 工程；`pclgraph-filter-scene-check` 单独跑 30 个 `pcl.filter.*` 节点的覆盖回归。
+`pclgraph_tests` 覆盖点类型注册表、`CloudData`、算法分派，以及 Reader 推断、滤波、`NormalEstimation` / `FPFH`、`ICP` / `NDT` / `SAC-IA` / `FPCS`、类型严格匹配、Reader → VoxelGrid → Writer 整图、四个排查节点（`Euclidean Cluster`、`Point Count`、`Axis Extent`、`Retention Ratio`）、`Point Count → Compare → Branch` 控制流运行，以及 demo 工程 graph-000 的加载回归（16 节点、21 条数据边、21 条控制边）。UI 示例的 `--check` 不开窗口打开 demo 工程，运行五张图并验证配准误差和四个排查分支；`pclgraph-filter-scene-check` 单独跑 30 个 `pcl.filter.*` 节点的覆盖回归。
 
 测试的 `PATH` 使用工具链的 `VCPKG_INSTALLED_DIR` 和 `VCPKG_TARGET_TRIPLET`：Debug 加载 `<triplet>/debug/bin`，其余配置加载 `<triplet>/bin`。`ctest --test-dir build -C Release` 会在本次构建所用的安装树里找到 PCL 和 gtest DLL；全局模式用 vcpkg 的 installed 树，清单模式用清单安装根（例如 `.github/manifest/vcpkg_installed/`）。
 
@@ -139,7 +142,7 @@ if (const auto error = project.tryRun(*graph)) {
 ```cpp
 tg::Controller project;
 pg::RegisterPclNodes(project);
-project.openProject("projects/registration");
+project.openProject("projects/demo");
 
 Ui ui(project, "pclgraph");
 auto point_cloud = std::make_shared<PointCloudPanel>();
@@ -193,7 +196,7 @@ project.registerNodeType<TranslateNode>("Translate", "3D/Tool");
 
 - `pclgraph-core-example`：代码搭 Reader → VoxelGrid → Writer，打印下采样前后的点数。
 - `pclgraph-custom-node-example`：定义、注册并运行一个自定义 PCL 节点。
-- `pclgraph-ui-example`：在 taskgraph ImGui 工作台里打开 `examples/ui/projects/registration`，跑一条完整配准流程（VoxelGrid、ISS3D、NormalEstimation、FPFH、SAC-IA、ICP）并写到 Writer。`--check` 不开窗口跑通，检查关键点数量和配准误差；`--project <dir>` 可打开其它工程。
+- `pclgraph-ui-example`：在 taskgraph ImGui 工作台里打开单个 `examples/ui/projects/demo` 工程。它含完整配准流程（VoxelGrid、ISS3D、NormalEstimation、FPFH、SAC-IA、ICP）和四张排查图（ROI → 聚类容差 → 体素、空洞与飞点去噪、薄壁采样、参数适用域），用 `Branch` / `Compare` 做决策。`--check` 不开窗口跑通五张图，检查配准误差和每个分支结果。
 - `pclgraph-filter-scene-check`：`tests/filter_scene` 里的 30 节点 `pcl.filter.*` 覆盖回归，不作为用户示例。
 
 UI 说明见 [docs/ui.md](docs/ui.md)。

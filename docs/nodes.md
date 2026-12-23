@@ -6,7 +6,7 @@ PCLgraph registers its nodes with `pg::RegisterPclNodes(tg::Controller&)`. Point
 
 The generated table is the authoritative list: [nodes.generated.md](nodes.generated.md).
 
-Categories follow the PCL module directory (`pcl/io`, `pcl/filters`, `pcl/features`, `pcl/keypoints`, `pcl/registration`, `pcl/segmentation`, `pcl/surface`). The three non-PCL utility nodes use `3D/tool`. Category names are single `3D/<module>` strings; taskgraph groups nodes by that string and does not render a two-level tree. The manifest can add an optional `subcategory`/`subcategory_zh`, which the generator composes as `3D/<module>/<subcategory>`. Filters currently use four subcategories: `roi` (感兴趣区域), `sampling` (采样), `denoising` (去噪), and `other` (其他).
+Categories follow the PCL module directory (`pcl/io`, `pcl/filters`, `pcl/features`, `pcl/keypoints`, `pcl/registration`, `pcl/segmentation`, `pcl/surface`). The non-PCL utility nodes use `3D/tool`, and the control-flow nodes registered from taskgraph use `Flow`. Category names are single strings; taskgraph groups nodes by that string and does not render a two-level tree. The manifest can add an optional `subcategory`/`subcategory_zh`, which the generator composes as `3D/<module>/<subcategory>`. Filters currently use four subcategories: `roi` (感兴趣区域), `sampling` (采样), `denoising` (去噪), and `other` (其他).
 
 On first launch the ImGui workbench seeds **My Catalog** from these category strings, so each `3D/<module>` value becomes one folder in registration order; the Node Catalog view then lets users add, remove, and reorganize entries. See [ui.md](ui.md#node-catalog).
 
@@ -49,6 +49,7 @@ Each descriptor also carries a Chinese category name, English and Chinese descri
 | `pcl.filter.voxel_grid_covariance` | VoxelGridCovariance | `3D/filters/sampling` |
 | `pcl.filter.voxel_grid_occlusion_estimation` | VoxelGridOcclusionEstimation | `3D/filters/sampling` |
 | `pcl.segmentation.sac_segmentation` | SAC Segmentation | `3D/segmentation` |
+| `pcl.segmentation.euclidean_cluster_extraction` | Euclidean Cluster | `3D/segmentation` |
 | `pcl.surface.convex_hull` | Convex Hull | `3D/surface` |
 | `pcl.surface.concave_hull` | Concave Hull | `3D/surface` |
 | `pcl.keypoints.sift` | SIFT | `3D/keypoints` |
@@ -64,6 +65,17 @@ Each descriptor also carries a Chinese category name, English and Chinese descri
 | `pcl.tool.convert` | PointCloud Convert | `3D/tool` |
 | `pcl.tool.transform_point_cloud` | Transform PointCloud | `3D/tool` |
 | `pcl.tool.calc_model_reso` | Calc Model Reso | `3D/tool` |
+| `pcl.tool.point_count` | Point Count | `3D/tool` |
+| `pcl.tool.axis_extent` | Axis Extent | `3D/tool` |
+| `pcl.tool.retention_ratio` | Retention Ratio | `3D/tool` |
+| `StartNode` | Start | `Flow` |
+| `BranchNode` | Branch | `Flow` |
+| `ForLoopNode` | For Loop | `Flow` |
+| `WhileLoopNode` | While Loop | `Flow` |
+| `Compare` | Compare | `Flow` |
+| `BoolAnd` | Bool And | `Flow` |
+| `BoolOr` | Bool Or | `Flow` |
+| `BoolNot` | Bool Not | `Flow` |
 
 ## Point types
 
@@ -110,6 +122,7 @@ Each descriptor also carries a Chinese category name, English and Chinese descri
 
 - `SAC Segmentation` takes a `PointXYZ` cloud and outputs `Indices` + `Model Coefficients`.
 - Model choices: PLANE, LINE, CIRCLE2D, CIRCLE3D, SPHERE, CYLINDER, CONE, STICK; methods: RANSAC, LMEDS, MSAC, RRANSAC, RMSAC, MLESAC, PROSAC.
+- `Euclidean Cluster` takes a fixed `PointXYZ` cloud and outputs the largest cluster's `Indices`, the cluster count, and the largest cluster size as `Double`s. Zero clusters is not an error; the outputs stay empty / 0.
 
 ### Surface
 
@@ -139,6 +152,18 @@ Each descriptor also carries a Chinese category name, English and Chinese descri
 - `Convert` changes the point type.
 - `Transform PointCloud` applies a `Transform` to any registered XYZ cloud.
 - `Calc Model Reso` takes a fixed `PointXYZ` cloud and outputs a `Double` mean nearest-neighbor distance (the original plugin outputs the squared value).
+- `Point Count` takes a fixed `PointXYZ` cloud and outputs the finite-point count as a `Double`.
+- `Axis Extent` takes a fixed `PointXYZ` cloud and outputs the min/max span on the selected axis (`x` / `y` / `z`) as a `Double`; it errors when no finite point exists.
+- `Retention Ratio` takes `before` / `after` fixed `PointXYZ` clouds and outputs the finite-point ratio as a `Double`; `before` with no finite point is an error.
+
+### Flow
+
+- `Start` is the explicit loop entry: no data ports, no incoming control edge, one outgoing control edge.
+- `Branch` reads a `Bool` predicate and selects then (0) or else (1); each branch accepts one target.
+- `For Loop` and `While Loop` repeat a loop body, then continue from `Completed`. Loops need a `Start` entry and a control back edge.
+- `Compare` reads a `Double` input (or a literal property) and compares it with a threshold; operators are `<`, `<=`, `==`, `!=`, `>=`, `>` in that order.
+- `Bool And`, `Bool Or`, and `Bool Not` combine `Bool` values.
+- Data edges do not schedule anything: every data edge needs a control path, and branch targets run only through their branch edge.
 
 Each node's port type selector is the final authority for its supported set.
 

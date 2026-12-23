@@ -34,9 +34,11 @@ tg::PropertyHints PclNodeBase::PointTypeHints(
   hints.placement = tg::PropertyPlacement::Port;
   if (with_auto) {
     hints.choices.emplace_back("Auto");
+    hints.choice_ids.emplace_back("auto");
   }
   for (const auto* type : types) {
     hints.choices.push_back(type->display_name);
+    hints.choice_ids.push_back(type->id);
   }
   return hints;
 }
@@ -47,6 +49,7 @@ tg::PropertyHints PclNodeBase::EnumHints(
   hints.editor = tg::PropertyEditor::Enum;
   for (const char* choice : choices) {
     hints.choices.emplace_back(choice);
+    hints.choice_ids.push_back(ChoiceIdForLabel(choice));
   }
   return hints;
 }
